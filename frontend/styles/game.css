@@ -1,0 +1,59 @@
+.fields{
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+}
+
+.field_interface{
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 60px;
+}
+.game_field_wrapper{
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.field_header{
+    padding: 10px 0;
+    background: blue;
+    color: white;
+    text-align: center;
+    width: 100%;
+}
+
+.game_field {
+   display: flex;
+    gap: 10px;
+}
+
+.column_wrapper{
+    text-align: center;
+}
+
+.column{
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.cell {
+    width: min(15vw, 100px);
+    aspect-ratio: 1;
+    background: red;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+.opponent_field_interface > .sum_result p{
+    margin-top: 100%;
+}
+
+.roll_result{
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}

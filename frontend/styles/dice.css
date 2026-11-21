@@ -1,0 +1,79 @@
+
+.dice {
+  --dot-size: 14%;
+  --dot-color: #222;
+  --dot: radial-gradient(
+    circle,
+    var(--dot-color) 0 45%,
+    transparent 50%
+  );
+
+  width: 64px;
+  aspect-ratio: 1;
+  border-radius: 16%;
+  background-color: #fff;
+  border: 1px solid #ddd;
+  box-shadow: 0 2px 4px #0002;
+  background-repeat: no-repeat;
+}
+
+/* 1 */
+.dice[data-value="1"] {
+  background-image: var(--dot);
+  background-size: var(--dot-size) var(--dot-size);
+  background-position: center;
+}
+
+/* 2 */
+.dice[data-value="2"] {
+  background-image: var(--dot), var(--dot);
+  background-size: var(--dot-size) var(--dot-size);
+  background-position: 25% 25%, 75% 75%;
+}
+
+/* 3 */
+.dice[data-value="3"] {
+  background-image: var(--dot), var(--dot), var(--dot);
+  background-size: var(--dot-size) var(--dot-size);
+  background-position: 25% 25%, center, 75% 75%;
+}
+
+/* 4 */
+.dice[data-value="4"] {
+  background-image: var(--dot), var(--dot), var(--dot), var(--dot);
+  background-size: var(--dot-size) var(--dot-size);
+  background-position:
+    25% 25%,
+    75% 25%,
+    25% 75%,
+    75% 75%;
+}
+
+/* 5 */
+.dice[data-value="5"] {
+  background-image:
+    var(--dot), var(--dot), var(--dot),
+    var(--dot), var(--dot);
+  background-size: var(--dot-size) var(--dot-size);
+  background-position:
+    25% 25%,
+    75% 25%,
+    center,
+    25% 75%,
+    75% 75%;
+}
+
+/* 6 */
+.dice[data-value="6"] {
+  background-image:
+    var(--dot), var(--dot), var(--dot),
+    var(--dot), var(--dot), var(--dot);
+  background-size: var(--dot-size) var(--dot-size);
+  background-position:
+    25% 25%,
+    75% 25%,
+    25% 50%,
+    75% 50%,
+    25% 75%,
+    75% 75%;
+}
