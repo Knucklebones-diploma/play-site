@@ -17,6 +17,10 @@
   background-repeat: no-repeat;
 }
 
+.dice:not([data-value]) {
+  display: none;
+}
+
 /* 1 */
 .dice[data-value="1"] {
   background-image: var(--dot);
