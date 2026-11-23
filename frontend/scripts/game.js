@@ -1,10 +1,13 @@
 axios.defaults.baseURL = 'http://127.0.0.1:8000/'
 
+const params = new URLSearchParams(window.location.search);
+
 const config = {
-    rows: 3,
-    columns: 3,
-    diceDimensions: 6,
-}
+    rows: Number(params.get('rows')) || 3,
+    columns: Number(params.get('columns')) || 3,
+    diceDimensions: Number(params.get('diceDimensions')) || 6,
+    model: params.get('model') || 'easy'
+};
 
 const roll_dice = () => Math.ceil(Math.random() * config.diceDimensions)
 
@@ -30,7 +33,8 @@ const getAiMove = async (diceRoll, field1, field2) => {
         params: {
             dice: diceRoll,
             field1: field1,
-            field2: field2
+            field2: field2,
+            model: config.model
         }
     })
     await new Promise(resolve => setTimeout(() => resolve(), 1000))

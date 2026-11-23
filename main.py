@@ -1,7 +1,11 @@
+from abc import ABC
+
 from fastapi import FastAPI, Request, HTTPException
 from knuclebones_core import PlayerField, Game, Config
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+
+from moving_models import LeftMover, RightMover, RandomMover
 
 app = FastAPI()
 
@@ -14,14 +18,22 @@ app.add_middleware(
 )
 
 
+def get_moving_ai(model: str, game: Game):
+    if model == 'left':
+        return LeftMover(game)
+    elif model == 'right':
+        return RightMover(game)
+    else:
+        return RandomMover(game)
+
+
 @app.get("/make_ai_move")
-async def make_ai_move(dice: int, field1: str, field2: str):
+async def make_ai_move(dice: int, field1: str, field2: str, model: str):
     config = Config(field_columns=3, field_rows=3, dice_sides=6)
     game = Game.from_field_strs(field1, field2, start_player=1, config=config)
-    available_moves = game.available_moves()
 
-    if len(available_moves) != 0:
-        game.make_move(dice, game.available_moves()[0])
+    ai = get_moving_ai(model, game)
+    ai.move(dice)
 
     return {
         "fields": list(map(str, game.fields)),
