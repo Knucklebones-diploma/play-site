@@ -1,4 +1,12 @@
-const roll_dice = () => Math.ceil(Math.random() * 6)
+axios.defaults.baseURL = 'http://127.0.0.1:8000/'
+
+const config = {
+    rows: 3,
+    columns: 3,
+    diceDimensions: 6,
+}
+
+const roll_dice = () => Math.ceil(Math.random() * config.diceDimensions)
 
 const displayDiceRoll = (player_move, dice_result) => {
     const playerClass = player_move === 0 ? 'opponent' : 'my'
@@ -17,39 +25,17 @@ const removeDiceRoll = (player_move) => displayDiceRoll(player_move, undefined)
 
 let playerMove = 0
 
-const getRandomField = () => {
-    const field = Array(9).fill('*')
-    const length = Math.floor(Math.random() * 10)
-
-    for (let i = 0; i < length; i++) {
-        field[i] = Math.floor(Math.random() * 6) + 1
-    }
-
-    return [
-        field.slice(0, 3).join(''),
-        field.slice(3, 6).join(''),
-        field.slice(6, 9).join('')
-    ].join('.')
+const getAiMove = async (diceRoll, field1, field2) => {
+    const request = await axios.get('/make_ai_move', {
+        params: {
+            dice: diceRoll,
+            field1: field1,
+            field2: field2
+        }
+    })
+    await new Promise(resolve => setTimeout(() => resolve(), 1000))
+    return request.data
 }
-
-const getMockedScores = () => Array(3).fill(Math.round(Math.random() * 10))
-
-const getMockFieldResponse = (field1, field2, player) => ({
-    fields: [
-        player === 0 ? field1 : getRandomField(),
-        player === 1 ? field2 : getRandomField(),
-    ],
-    scores: [
-       getMockedScores(),
-       getMockedScores(),
-    ],
-    winner: undefined,
-})
-
-const getAiMove = (field1, field2) => new Promise(resolve => {
-    setTimeout(() => resolve(getMockFieldResponse(field1, field2, 0)), 1000)
-})
-
 
 const applyNewField = (player, newField) => {
     const columns = newField.split('.').map(item => {
@@ -62,16 +48,26 @@ const applyNewField = (player, newField) => {
 
     const cells = document.querySelectorAll(`.game_field.${playerClass} .dice`)
     for (const columnIndex in columns) {
-        if (columns[columnIndex] === '*') continue
+        if (columns[columnIndex] === '*') {
+            cells[columnIndex].removeAttribute('data-value')
+            continue
+        }
         cells[columnIndex].setAttribute('data-value', columns[columnIndex])
     }
 }
 
-const requestFieldMove = (diceRoll, column, field1, field2, player = 1) => new Promise(resolve => {
-    setTimeout(() => resolve(getMockFieldResponse(field1, field2, player)), 1000)
-})
+const requestFieldMove = async (diceRoll, column, field1, field2, player = 1) => {
+    const request = await axios.post('/make_move', {
+        dice: diceRoll,
+        column,
+        field1,
+        field2
+    })
 
-const handlePlayerColumnSelect = (event, myField) => {
+    return request.data
+}
+
+const getClickedColumn = (event, myField) => {
     const column = event.target.closest('.column');
 
     if (!column || !myField.contains(column)) return;
@@ -82,7 +78,7 @@ const handlePlayerColumnSelect = (event, myField) => {
 
 const changeHeaderMoveText = (playerMove) => {
     const header = document.querySelector('.header')
-    header.innerHTML = playerMove === 0 ? "Opponent's move": "Your's move"
+    header.innerHTML = playerMove === 0 ? "Opponent's move" : "Your's move"
 }
 
 const changeSums = (sums) => {
@@ -97,35 +93,82 @@ const nextPlayerMove = () => {
     playerMove = (playerMove + 1) % 2
     changeHeaderMoveText(playerMove)
 }
+
 const applyMove = (player, moveResult) => {
-    moveResult.fields.forEach((field) => applyNewField(player, field))
+    moveResult.fields.forEach((field, index) => applyNewField(index, field))
     removeDiceRoll(playerMove)
     changeSums(moveResult.scores)
     nextPlayerMove()
 }
 
-const handlePlayerMove = (diceRoll, field1, field2, myField) => async (event) => {
-    const selectedColumn = handlePlayerColumnSelect(event, myField)
+const displayWinner = (winner) => {
+    window.location.href = `/winner?won=${winner}`
+}
+
+const updateAvailableMoves = (availableMoves) => {
+    const totalMoves = Array.from({length: 3}, (_, i) => i)
+    available_moves = availableMoves
+    const unavailableMoves = totalMoves.filter((_, index) => !available_moves.includes(index))
+
+    const columnBlocks = document.querySelectorAll('.my_field .column')
+
+    available_moves.forEach((index) => columnBlocks[index].classList.remove('unavailable'))
+    unavailableMoves.forEach((index) => columnBlocks[index].classList.add('unavailable'))
+}
+
+async function handleFieldClick(event) {
+    if (!playerMoveData) return
+    const myFieldSelector = document.querySelector('.my_field')
+    const selectedColumn = getClickedColumn(event, myFieldSelector)
+    if (!available_moves.includes(selectedColumn)) return
+
+    const diceRoll = playerMoveData.diceRoll
+    const field1 = playerMoveData.field1
+    const field2 = playerMoveData.field2
+    playerMoveData = null
 
     const moveResult = await requestFieldMove(diceRoll, selectedColumn, field1, field2, selectedColumn)
+    updateAvailableMoves(moveResult.available_moves)
     applyMove(1, moveResult)
+
+    if (moveResult.winner) {
+        displayWinner(moveResult.winner)
+        return
+    }
+
     handleTwoPlayersMove(moveResult.fields[0], moveResult.fields[1])
 }
 
 const handleTwoPlayersMove = async (field1, field2) => {
     let diceRoll = roll_dice()
     displayDiceRoll(playerMove, diceRoll)
-    const aiMoveResult = await getAiMove(field1, field2)
+    const aiMoveResult = await getAiMove(diceRoll, field1, field2)
     field1 = aiMoveResult.fields[0]
     field2 = aiMoveResult.fields[1]
+    updateAvailableMoves(aiMoveResult.available_moves)
     applyMove(0, aiMoveResult)
+
+    if (aiMoveResult.winner) {
+        displayWinner(aiMoveResult.winner)
+        return
+    }
+
     diceRoll = roll_dice()
     displayDiceRoll(playerMove, diceRoll)
-    const myFieldSelector = document.querySelector('.my_field')
-    myFieldSelector.addEventListener('click', handlePlayerMove(diceRoll, field1, field2, myFieldSelector), {once: true})
+    playerMoveData = {
+        diceRoll,
+        field1,
+        field2
+    }
 }
 
+var playerMoveData = null
+var available_moves = null
+
 const main = () => {
+    const myFieldSelector = document.querySelector('.my_field')
+    myFieldSelector.addEventListener('click', handleFieldClick)
+
     let field1 = '***.***.***'
     let field2 = '***.***.***'
 

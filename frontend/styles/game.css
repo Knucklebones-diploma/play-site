@@ -48,9 +48,13 @@
     gap: 10px;
 }
 
-.my_field .column:hover .cell {
+.my_field .column:not(.unavailable):hover .cell {
     background: gray;
     cursor: pointer;
+}
+
+.my_field .column.unavailable .cell{
+    cursor: not-allowed;
 }
 
 .cell {
@@ -62,8 +66,10 @@
     align-items: center;
 }
 
-.opponent_field_interface > .sum_result p {
-    margin-top: 100%;
+.opponent_field_interface > .sum_result {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
 }
 
 .roll_result {

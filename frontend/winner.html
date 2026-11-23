@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Winner</title>
+</head>
+<body>
+<h1></h1>
+</body>
+<script>
+    const searchParams = new URLSearchParams(window.location.search);
+
+    document.querySelector('h1').innerHTML = `won ${searchParams.get('won')}`
+</script>
+</html>
