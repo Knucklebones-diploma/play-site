@@ -1,19 +1,19 @@
-
 .dice {
   --dot-size: 14%;
-  --dot-color: #222;
+  --dot-color: var(--text);
   --dot: radial-gradient(
     circle,
     var(--dot-color) 0 45%,
     transparent 50%
   );
 
-  width: 64px;
+  display: block;
+  inline-size: var(--die-size, 2rem);
   aspect-ratio: 1;
   border-radius: 16%;
-  background-color: #fff;
-  border: 1px solid #ddd;
-  box-shadow: 0 2px 4px #0002;
+  background-color: #fffcf4;
+  border: 1px solid #b8cbbd;
+  box-shadow: 0 2px 4px rgb(25 51 39 / 14%);
   background-repeat: no-repeat;
 }
 

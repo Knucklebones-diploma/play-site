@@ -87,12 +87,14 @@ const changeHeaderMoveText = (playerMove) => {
     header.textContent = playerMove === 0 ? "Opponent's turn" : "Your turn"
 }
 
-const changeSums = (sums) => {
+const getScoreTotals = (scores) => scores.map((columns) => columns.reduce((total, score) => total + score, 0))
+
+const changeSums = (scores) => {
     const sumTexts = document.querySelectorAll('.column_score')
-    sums.flat().forEach((value, index) => sumTexts[index].innerHTML = value)
+    scores.flat().forEach((value, index) => sumTexts[index].textContent = value)
 
     const sumResultTexts = document.querySelectorAll('.sum_result_text')
-    sumResultTexts.forEach((textNode, index) => textNode.innerHTML = sums[index].reduce((acc, currentValue) => acc + currentValue, 0))
+    getScoreTotals(scores).forEach((total, index) => sumResultTexts[index].textContent = total)
 }
 
 const nextPlayerMove = () => {
@@ -107,8 +109,14 @@ const applyMove = (player, moveResult) => {
     nextPlayerMove()
 }
 
-const displayWinner = (winner) => {
-    window.location.href = `winner.html?won=${winner}`
+const displayWinner = ({ winner, scores }) => {
+    const [opponentScore, playerScore] = getScoreTotals(scores)
+    const resultParams = new URLSearchParams({
+        won: winner,
+        playerScore: String(playerScore),
+        opponentScore: String(opponentScore)
+    })
+    window.location.href = `winner.html?${resultParams}`
 }
 
 const updateAvailableMoves = (availableMoves) => {
@@ -145,7 +153,7 @@ async function handleFieldClick(event) {
     applyMove(1, moveResult)
 
     if (moveResult.winner) {
-        displayWinner(moveResult.winner)
+        displayWinner(moveResult)
         return
     }
 
@@ -162,7 +170,7 @@ const handleTwoPlayersMove = async (field1, field2) => {
     applyMove(0, aiMoveResult)
 
     if (aiMoveResult.winner) {
-        displayWinner(aiMoveResult.winner)
+        displayWinner(aiMoveResult)
         return
     }
 

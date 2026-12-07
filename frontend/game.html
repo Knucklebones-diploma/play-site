@@ -2,52 +2,52 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Knucklebones</title>
     <link rel="stylesheet" href="styles/global.css">
     <link rel="stylesheet" href="styles/game/game.css">
     <link rel="stylesheet" href="styles/game/dice.css">
-    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
 </head>
 <body>
-<header class="header"></header>
-<div class="fields">
-    <div class="field_interface opponent_field_interface">
-        <div class="roll_result">
-            <div class="rolled_dice opponent dice"></div>
+<div class="page-shell game-shell">
+    <header class="turn-header">
+        <div role="status">
+            <h1 class="header">Loading game...</h1>
         </div>
-        <div class="game_field_wrapper">
+    </header>
+    <main class="fields">
+        <section class="panel field_interface opponent_field_interface" aria-labelledby="opponent-title">
+            <div class="field_header">
+                <h2 id="opponent-title">Opponent</h2>
+                <div class="field_details">
+                    <div class="roll_result">
+                        <div class="rolled_dice opponent dice" role="img"></div>
+                    </div>
+                    <p class="sum_result">Total <span class="sum_result_text">0</span></p>
+                </div>
+            </div>
             <div class="game_field opponent_field"></div>
-        </div>
-        <div class="sum_result">
-            <p>Σ <span class="sum_result_text"></span></p>
-        </div>
-    </div>
+        </section>
 
-    <div class="field_header">
-        <p>Opponent field</p>
-    </div>
+        <p class="versus" aria-hidden="true">vs</p>
 
-    <p>vs</p>
-
-    <div class="field_header">
-        <p>your field</p>
-    </div>
-
-    <div class="field_interface my_field_interface">
-        <div class="roll_result">
-            <div class="rolled_dice my dice"></div>
-        </div>
-        <div class="game_field_wrapper">
+        <section class="panel field_interface my_field_interface" aria-labelledby="player-title">
+            <div class="field_header">
+                <h2 id="player-title">Your field</h2>
+                <div class="field_details">
+                    <div class="roll_result">
+                        <div class="rolled_dice my dice" role="img"></div>
+                    </div>
+                    <p class="sum_result">Total <span class="sum_result_text">0</span></p>
+                </div>
+            </div>
             <div class="game_field my_field"></div>
-        </div>
-        <div class="sum_result">
-            <p>Σ <span class="sum_result_text"></span></p>
-        </div>
-    </div>
+        </section>
+    </main>
+    <footer class="game-footer">
+        <a class="action action--secondary" href="index.html">New game</a>
+    </footer>
 </div>
-<menu class="menu">
-    new game
-</menu>
 <template id="field-column">
     <div class="column_wrapper">
         <p class="column_score">0</p>
@@ -55,10 +55,12 @@
     </div>
 </template>
 <template id="field-cell">
-    <div class="cell">
-        <div class="dice"></div>
-    </div>
+    <span class="cell">
+        <span class="dice"></span>
+    </span>
 </template>
-</body>
+<script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+<script src="scripts/api.js"></script>
 <script src="scripts/game.js"></script>
+</body>
 </html>

@@ -2,55 +2,61 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Knucklebones</title>
     <link rel="stylesheet" href="styles/global.css">
     <link rel="stylesheet" href="styles/index/grid.css">
 </head>
 <body>
-<div>
-    <h1>Start game</h1>
-    <div>
-        <select name="dice_sides" id="dice">
-            <option value="1">1</option>
-            <option value="2">2</option>
-            <option value="3">3</option>
-            <option value="4">4</option>
-            <option value="5">5</option>
-            <option value="6" selected>6</option>
-        </select>
-        <label for="dice">Dice sides</label>
-        <div class="grid_picker">
-            <div class="grid">
-                <!-- 3x3 клетки -->
-                <div class="cell" data-row="1" data-col="1"></div>
-                <div class="cell" data-row="1" data-col="2"></div>
-                <div class="cell" data-row="1" data-col="3"></div>
-
-                <div class="cell" data-row="2" data-col="1"></div>
-                <div class="cell" data-row="2" data-col="2"></div>
-                <div class="cell" data-row="2" data-col="3"></div>
-
-                <div class="cell" data-row="3" data-col="1"></div>
-                <div class="cell" data-row="3" data-col="2"></div>
-                <div class="cell" data-row="3" data-col="3"></div>
+<div class="page-shell">
+    <header class="page-heading">
+        <p class="eyebrow">Knucklebones</p>
+        <h1>Start game</h1>
+    </header>
+    <main class="setup">
+        <section class="panel settings" aria-label="Game settings">
+            <div class="settings-row">
+                <label for="dice">Dice sides</label>
+                <select name="dice_sides" id="dice">
+                    <option value="1">1</option>
+                    <option value="2">2</option>
+                    <option value="3">3</option>
+                    <option value="4">4</option>
+                    <option value="5">5</option>
+                    <option value="6" selected>6</option>
+                </select>
             </div>
+            <div class="grid_picker">
+                <p id="field-size-label">Field size</p>
+                <div class="grid" role="group" aria-labelledby="field-size-label">
+                    <button type="button" class="cell" data-row="1" data-col="1" aria-label="1 by 1" disabled></button>
+                    <button type="button" class="cell" data-row="1" data-col="2" aria-label="1 by 2" aria-pressed="false"></button>
+                    <button type="button" class="cell" data-row="1" data-col="3" aria-label="1 by 3" aria-pressed="false"></button>
 
-            <div class="grid_size">3 × 3</div>
-        </div>
-    </div>
-    <div>
+                    <button type="button" class="cell" data-row="2" data-col="1" aria-label="2 by 1" aria-pressed="false"></button>
+                    <button type="button" class="cell" data-row="2" data-col="2" aria-label="2 by 2" aria-pressed="false"></button>
+                    <button type="button" class="cell" data-row="2" data-col="3" aria-label="2 by 3" aria-pressed="false"></button>
+
+                    <button type="button" class="cell" data-row="3" data-col="1" aria-label="3 by 1" aria-pressed="false"></button>
+                    <button type="button" class="cell" data-row="3" data-col="2" aria-label="3 by 2" aria-pressed="false"></button>
+                    <button type="button" class="cell" data-row="3" data-col="3" aria-label="3 by 3" aria-pressed="true"></button>
+                </div>
+                <p class="grid_size">3 × 3</p>
+            </div>
+        </section>
         <p class="opponent_status" role="status"></p>
-        <section>
+        <section class="panel opponent-group">
             <h2>Algorithms</h2>
             <ul id="algorithm-opponents"></ul>
         </section>
-        <section>
+        <section class="panel opponent-group">
             <h2>Neural networks</h2>
             <ul id="ai-opponents"></ul>
         </section>
-    </div>
+    </main>
 </div>
-</body>
+<script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+<script src="scripts/api.js"></script>
 <script src="scripts/index.js"></script>
-
+</body>
 </html>

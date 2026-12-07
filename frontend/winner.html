@@ -2,14 +2,54 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Winner</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Game result | Knucklebones</title>
+    <link rel="stylesheet" href="styles/global.css">
+    <link rel="stylesheet" href="styles/game/dice.css">
 </head>
 <body>
-<h1></h1>
-</body>
+<main class="page-shell page-shell--centered">
+    <section class="panel result-card" aria-labelledby="result-title">
+        <div class="dice result-dice" data-value="5" aria-hidden="true"></div>
+        <p class="eyebrow">Knucklebones</p>
+        <h1 id="result-title">Game result</h1>
+        <dl class="result-score" id="result-score" hidden>
+            <div>
+                <dt>You</dt>
+                <dd id="player-score"></dd>
+            </div>
+            <div>
+                <dt>Opponent</dt>
+                <dd id="opponent-score"></dd>
+            </div>
+        </dl>
+        <a class="action" href="index.html">New game</a>
+    </section>
+</main>
 <script>
-    const searchParams = new URLSearchParams(window.location.search);
+    const resultParams = new URLSearchParams(window.location.search);
+    const resultTitles = new Map([
+        ['FirstPlayer', 'Opponent wins'],
+        ['SecondPlayer', 'You win!'],
+        ['Draw', 'Draw'],
+    ]);
+    document.getElementById('result-title').textContent = resultTitles.get(resultParams.get('won')) ?? 'Game result';
 
-    document.querySelector('h1').innerHTML = `won ${searchParams.get('won')}`
+    const readScore = (key) => {
+        const value = resultParams.get(key);
+        if (value === null || !/^\d+$/.test(value)) return null;
+
+        const score = Number(value);
+        return Number.isSafeInteger(score) ? score : null;
+    };
+
+    const playerScore = readScore('playerScore');
+    const opponentScore = readScore('opponentScore');
+    if (playerScore !== null && opponentScore !== null) {
+        document.getElementById('player-score').textContent = playerScore;
+        document.getElementById('opponent-score').textContent = opponentScore;
+        document.getElementById('result-score').hidden = false;
+    }
 </script>
+</body>
 </html>
