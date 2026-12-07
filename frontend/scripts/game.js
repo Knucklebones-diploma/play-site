@@ -1,5 +1,3 @@
-axios.defaults.baseURL = 'http://127.0.0.1:8000/'
-
 const params = new URLSearchParams(window.location.search);
 
 const config = {
@@ -18,8 +16,10 @@ const displayDiceRoll = (player_move, dice_result) => {
 
     if (dice_result) {
         block.setAttribute('data-value', dice_result)
+        block.setAttribute('aria-label', `Roll: ${dice_result}`)
     } else {
         block.removeAttribute('data-value')
+        block.removeAttribute('aria-label')
     }
 }
 
@@ -84,7 +84,7 @@ const getClickedColumn = (event, myField) => {
 
 const changeHeaderMoveText = (playerMove) => {
     const header = document.querySelector('.header')
-    header.innerHTML = playerMove === 0 ? "Opponent's move" : "Your's move"
+    header.textContent = playerMove === 0 ? "Opponent's turn" : "Your turn"
 }
 
 const changeSums = (sums) => {
@@ -122,6 +122,12 @@ const updateAvailableMoves = (availableMoves) => {
     unavailableMoves.forEach((index) => columnBlocks[index].classList.add('unavailable'))
 }
 
+const syncPlayerColumnControls = () => {
+    document.querySelectorAll('.my_field .column').forEach((column) => {
+        column.setAttribute('aria-disabled', playerMoveData === null || column.classList.contains('unavailable'))
+    })
+}
+
 async function handleFieldClick(event) {
     if (!playerMoveData) return
     const myFieldSelector = document.querySelector('.my_field')
@@ -132,6 +138,7 @@ async function handleFieldClick(event) {
     const field1 = playerMoveData.field1
     const field2 = playerMoveData.field2
     playerMoveData = null
+    syncPlayerColumnControls()
 
     const moveResult = await requestFieldMove(diceRoll, selectedColumn, field1, field2)
     updateAvailableMoves(moveResult.available_moves)
@@ -166,6 +173,7 @@ const handleTwoPlayersMove = async (field1, field2) => {
         field1,
         field2
     }
+    syncPlayerColumnControls()
 }
 
 var playerMoveData = null
@@ -174,10 +182,21 @@ var available_moves = null
 const renderField = (field, scoreBelow = false) => {
     const columnTemplate = document.querySelector('#field-column').content.firstElementChild
     const cellTemplate = document.querySelector('#field-cell').content.firstElementChild
+    const isPlayerField = field.classList.contains('my_field')
 
     for (let col = 0; col < config.field_columns; col++) {
         const columnWrapper = columnTemplate.cloneNode(true)
-        const column = columnWrapper.querySelector('.column')
+        let column = columnWrapper.querySelector('.column')
+
+        if (isPlayerField) {
+            const button = document.createElement('button')
+            button.type = 'button'
+            button.className = column.className
+            button.setAttribute('aria-label', `Column ${col + 1}`)
+            button.setAttribute('aria-disabled', 'true')
+            column.replaceWith(button)
+            column = button
+        }
 
         for (let row = 0; row < config.field_rows; row++) {
             column.append(cellTemplate.cloneNode(true))

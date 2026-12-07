@@ -36,19 +36,17 @@ const loadOpponents = async () => {
 
     const { rows, cols } = selectedSize;
     const diceSides = dice.value;
-    const query = new URLSearchParams({
+    const params = {
         field_columns: cols,
         field_rows: rows,
         dice_sides: diceSides,
-    });
+    };
 
     for (const list of Object.values(opponentLists)) list.replaceChildren();
     opponentStatus.textContent = 'Loading opponents...';
 
     try {
-        const response = await fetch(`http://127.0.0.1:8000/get_field_opponents?${query}`, { signal });
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const opponents = await response.json();
+        const { data: opponents } = await axios.get('/get_field_opponents', { params, signal });
         if (signal.aborted) return;
 
         for (const [category, list] of Object.entries(opponentLists)) {
@@ -77,16 +75,18 @@ const loadOpponents = async () => {
     }
 };
 
-grid.addEventListener('mouseover', (event) => {
-    highlightSize(getCellSize(event) ?? selectedSize);
+grid.addEventListener('pointerover', (event) => {
+    if (event.pointerType === 'mouse') highlightSize(getCellSize(event) ?? selectedSize);
 });
 
-grid.addEventListener('mouseleave', () => highlightSize(selectedSize));
+grid.addEventListener('pointerleave', () => highlightSize(selectedSize));
 
 grid.addEventListener('click', (event) => {
     const size = getCellSize(event);
     if (!size) return;
 
+    grid.querySelector('[aria-pressed="true"]').setAttribute('aria-pressed', 'false');
+    event.target.closest('.cell').setAttribute('aria-pressed', 'true');
     selectedSize = size;
     highlightSize(selectedSize);
     gridSize.textContent = `${size.rows} × ${size.cols}`;
