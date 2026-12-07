@@ -11,11 +11,12 @@ import weakref
 
 from aiocache import SimpleMemoryCache
 from fastapi.testclient import TestClient
+from knuclebones_ai_play import NumpyV1Model
 from knuclebones_core import Config
+import numpy as np
 import pytest
 
 import main
-from numpy_model import NumpyV1Model
 from opponent_ids import OpponentId
 
 
@@ -157,6 +158,19 @@ def test_unavailable_archives_return_503_without_breaking_other_opponents(tmp_pa
         assert [item["value"] for item in client.get("/get_field_opponents", params=CONFIG).json()["ai"]] == [3, 4]
         assert client.get("/make_ai_move", params=move_params()).status_code == 200
         assert client.get("/make_ai_move", params=move_params(model=1)).status_code == 200
+
+
+def test_valid_metadata_still_lists_v1_when_weights_fail_to_load(npz_factory, monkeypatch):
+    path = npz_factory()
+    with np.load(path, allow_pickle=False) as archive:
+        arrays = dict(archive)
+    arrays["weight_0"] = np.zeros((1, 1), dtype=np.float32)
+    np.savez_compressed(path, **arrays)
+    monkeypatch.setenv("REINFORCE_V1_MODEL_PATH", str(path))
+    with TestClient(main.app) as client:
+        options = client.get("/get_field_opponents", params=CONFIG).json()
+        assert [option["value"] for option in options["ai"]] == [3, 4]
+        assert client.get("/make_ai_move", params=move_params()).status_code == 503
 
 
 def test_parallel_first_http_moves_load_once_and_do_not_block_listing(npz_factory, monkeypatch):

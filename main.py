@@ -8,10 +8,10 @@ from knuclebones_core import Config, Game
 from pydantic import BaseModel, Field
 from typing_extensions import TypedDict
 
-from moving_models import OpponentCategory
 from model_cache import ModelUnavailableError, NpzModelCache, UnsupportedModelConfigError
 from model_settings import ModelSettings
-from opponent_registry import opponents_for_config
+from opponent_registry import make_opponent_move, opponents_for_config
+from web_opponents import OpponentCategory
 
 logger = logging.getLogger(__name__)
 
@@ -126,7 +126,7 @@ async def make_ai_move(move: Annotated[OpponentMoveRequest, Query()], request: R
         if opponent_class is None or not await opponent_class.is_available(config, model_cache):
             raise UnsupportedModelConfigError
         game = restore_game(move, config, start_player=1)
-        await opponent_class(game, model_cache=model_cache).move(move.dice)
+        await make_opponent_move(opponent_class, game, move.dice, model_cache)
     except UnsupportedModelConfigError as error:
         raise HTTPException(status_code=400, detail="Opponent is not available for this field configuration") from error
     except ModelUnavailableError as error:

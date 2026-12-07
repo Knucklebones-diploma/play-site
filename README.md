@@ -1,13 +1,14 @@
 # Knuclebones play
 
 Веб-игра с выбором соперника по `OpponentId` и конфигурации поля.
-Правила предоставляет `knuclebones-core`. REINFORCE V1 исполняется через NumPy;
-PyTorch, TensorFlow и репозиторий обучения серверу не нужны.
+Правила предоставляет `knuclebones-core`, стратегии и NumPy-инференс REINFORCE V1 -
+`knuclebones-ai-play`. PyTorch, TensorFlow и репозиторий обучения серверу не нужны.
 
 ## Установка и запуск
 
 Нужен Python 3.11+. Команды выполняются из корня этого репозитория.
-`requirements.txt` предполагает соседний репозиторий `../knuclebones_core`.
+`requirements.txt` подключает соседние `../knuclebones_core` и `../knuclebones_ai_play`
+в editable-режиме.
 
 ```bash
 python3 -m venv .venv
@@ -76,33 +77,9 @@ python -m uvicorn main:app
 
 ## Самостоятельный NumPy-runtime
 
-`numpy_model.py` зависит только от NumPy и стандартной библиотеки. Его и `.npz`
-можно скопировать отдельно от веб-сервера.
-
-```python
-import numpy as np
-
-from numpy_model import NumpyV1Model
-
-model = NumpyV1Model.from_npz("models/v1.npz", rng=np.random.default_rng(42))
-config = {"field_columns": 3, "field_rows": 3, "dice_sides": 6}
-own = [[0, 0, 0] for _ in range(3)]
-opponent = [[0, 0, 0] for _ in range(3)]
-action = model.get_action(own, opponent, dice_roll=6, valid_actions=[0, 1, 2], config=config)
-```
-
-Передавай фактическую конфигурацию из `model.supported_configs`, матрицы её
-размера по строкам и доступные столбцы. В каждом столбце кости идут подряд
-с нулевой строки; ноль обозначает пустую клетку. Модель кодирует оба поля
-с дополнением до максимального размера, бросок, клетки для доступных ходов
-и допустимые грани кости. Сеть имеет два скрытых слоя по 128 нейронов и по
-одному выходу на столбец максимального поля. Недоступные столбцы получают
-нулевую вероятность.
-
-Загрузчик читает архив с `allow_pickle=False`, проверяет версию формата,
-метаданные, типы, размеры и конечность массивов.
-Логиты и вероятности соответствуют PyTorch с допуском для float32, но одинаковый
-seed NumPy и PyTorch не обязан давать одинаковую последовательность ходов.
+`NumpyV1Model` и `ReinforceV1Player` доступны через `knuclebones_ai_play`.
+Пример работы с архивом вне веб-сервера - в
+[документации библиотеки](../knuclebones_ai_play/README.md#ход-reinforce-v1).
 
 ## Тесты
 
@@ -112,6 +89,6 @@ python -m pip install --group test
 python -m pytest -q
 ```
 
-Тесты создают временные архивы, не требуют обученных весов или исходников
-репозитория обучения и проверяют загрузчик, маски, реестр, HTTP-ходы, обновление
-TTL, параллельную загрузку и освобождение кеша без новых запросов.
+Тесты создают временные архивы и проверяют реестр, HTTP-ходы, обновление TTL,
+параллельную загрузку и освобождение кеша без новых запросов. Тесты загрузчика,
+масок и игровых стратегий находятся в `knuclebones_ai_play`.

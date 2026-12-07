@@ -4,11 +4,11 @@ from threading import Event
 from unittest.mock import Mock
 import weakref
 
+from knuclebones_ai_play import NumpyV1Model
 from knuclebones_core import Config
 import pytest
 
 from model_cache import ModelUnavailableError, NpzModelCache, UnsupportedModelConfigError
-from numpy_model import NumpyV1Model
 from opponent_ids import OpponentId
 
 

@@ -9,10 +9,10 @@ from zipfile import BadZipFile
 from zlib import error as ZlibError
 
 from aiocache import SimpleMemoryCache
+from knuclebones_ai_play import NumpyV1Model
 from knuclebones_core import Config
 from starlette.concurrency import run_in_threadpool
 
-from numpy_model import NumpyV1Model
 from opponent_ids import OpponentId
 
 

@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 from dataclasses import dataclass
 from enum import StrEnum
-from random import choice
 from typing import TYPE_CHECKING
 
-from knuclebones_core import Config, Game
+from knuclebones_ai_play import BasePlayer, LeftPlayer, RandomPlayer, ReinforceV1Player, RightPlayer
+from knuclebones_core import Config
 
 from opponent_ids import OpponentId
 
@@ -26,7 +26,7 @@ class OpponentMetadata:
     category: OpponentCategory
 
 
-class MovingAi(ABC):
+class WebOpponent(BasePlayer):
     @classmethod
     @abstractmethod
     def metadata(cls) -> OpponentMetadata:
@@ -36,15 +36,8 @@ class MovingAi(ABC):
     async def is_available(cls, config: Config, model_cache: NpzModelCache) -> bool:
         return True
 
-    def __init__(self, game: Game, *, model_cache: NpzModelCache | None = None) -> None:
-        self.game = game
-        self.model_cache = model_cache
 
-    async def move(self, dice: int) -> None:
-        pass
-
-
-class LeftMover(MovingAi):
+class LeftOpponent(LeftPlayer, WebOpponent):
     @classmethod
     def metadata(cls) -> OpponentMetadata:
         return OpponentMetadata(
@@ -53,14 +46,8 @@ class LeftMover(MovingAi):
             category=OpponentCategory.ALGORITHMS,
         )
 
-    async def move(self, dice: int) -> None:
-        available_moves = self.game.available_moves()
 
-        if len(available_moves) != 0:
-            self.game.make_move(dice, available_moves[0])
-
-
-class RightMover(MovingAi):
+class RightOpponent(RightPlayer, WebOpponent):
     @classmethod
     def metadata(cls) -> OpponentMetadata:
         return OpponentMetadata(
@@ -69,14 +56,8 @@ class RightMover(MovingAi):
             category=OpponentCategory.ALGORITHMS,
         )
 
-    async def move(self, dice: int) -> None:
-        available_moves = self.game.available_moves()
 
-        if len(available_moves) != 0:
-            self.game.make_move(dice, available_moves[-1])
-
-
-class RandomMover(MovingAi):
+class RandomOpponent(RandomPlayer, WebOpponent):
     @classmethod
     def metadata(cls) -> OpponentMetadata:
         return OpponentMetadata(
@@ -85,8 +66,16 @@ class RandomMover(MovingAi):
             category=OpponentCategory.AI,
         )
 
-    async def move(self, dice: int) -> None:
-        available_moves = self.game.available_moves()
 
-        if len(available_moves) != 0:
-            self.game.make_move(dice, choice(available_moves))
+class ReinforceV1Opponent(ReinforceV1Player, WebOpponent):
+    @classmethod
+    def metadata(cls) -> OpponentMetadata:
+        return OpponentMetadata(
+            interface_title="REINFORCE V1",
+            value=OpponentId.REINFORCE_V1,
+            category=OpponentCategory.AI,
+        )
+
+    @classmethod
+    async def is_available(cls, config: Config, model_cache: NpzModelCache) -> bool:
+        return await model_cache.supports(OpponentId.REINFORCE_V1, config)
