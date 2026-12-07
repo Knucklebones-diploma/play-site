@@ -1,13 +1,12 @@
 from pathlib import Path
 
-from knuclebones_core import Config
 import pytest
 
 from model_settings import ModelSettings
 from opponent_ids import OpponentId
 
 
-MODEL_KEY = (OpponentId.REINFORCE_V1, Config(3, 3, 6))
+MODEL_KEY = OpponentId.REINFORCE_V1
 
 
 def test_default_settings_disable_model_and_supply_ttl():

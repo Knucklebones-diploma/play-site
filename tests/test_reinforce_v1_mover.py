@@ -1,4 +1,5 @@
 import asyncio
+from dataclasses import asdict
 from unittest.mock import AsyncMock, Mock
 
 from knuclebones_core import Config, Game
@@ -13,8 +14,8 @@ from reinforce_v1_mover import ReinforceV1Mover
 
 @pytest.mark.parametrize("player", [1, 2])
 def test_mover_passes_position_relative_to_current_player_and_applies_move(player):
-    config = Config(3, 3, 6)
-    game = Game.from_field_strs("6**.222.***", "3**.6**.11*", start_player=player, config=config)
+    config = Config(2, 3, 2)
+    game = Game.from_field_strs("2**.222", "1**.2**", start_player=player, config=config)
     own = game.fields[player - 1].to_matrix()
     opponent = game.fields[1 - (player - 1)].to_matrix()
     actions = game.available_moves()
@@ -23,14 +24,15 @@ def test_mover_passes_position_relative_to_current_player_and_applies_move(playe
     model.get_action.return_value = 0
     cache = Mock(get=AsyncMock(return_value=model))
 
-    asyncio.run(ReinforceV1Mover(game, model_cache=cache).move(5))
+    asyncio.run(ReinforceV1Mover(game, model_cache=cache).move(2))
 
-    cache.get.assert_awaited_once_with((OpponentId.REINFORCE_V1, config))
+    cache.get.assert_awaited_once_with(OpponentId.REINFORCE_V1, config)
     args, kwargs = model.get_action.call_args
-    assert args == (own, opponent, 5, actions)
+    assert args == (own, opponent, 2, actions)
+    assert kwargs["config"] == asdict(config)
     assert isinstance(kwargs["rng"], np.random.Generator)
     assert str(game.fields[player - 1]) != before
-    assert game.fields[player - 1].field[0].cells[-1] == 5
+    assert game.fields[player - 1].field[0].cells[-1] == 2
 
 
 def test_finished_game_does_not_load_model():
@@ -51,11 +53,10 @@ def test_missing_cache_raises_without_changing_game():
 
 
 def test_metadata_and_availability_do_not_load_weights():
-    cache = Mock()
-    cache.is_configured.return_value = True
+    cache = Mock(supports=AsyncMock(return_value=True))
     metadata = ReinforceV1Mover.metadata()
     assert metadata.value == OpponentId.REINFORCE_V1
     assert metadata.category == OpponentCategory.AI
-    assert ReinforceV1Mover.is_available(Config(3, 3, 6), cache)
-    cache.is_configured.assert_called_once_with((OpponentId.REINFORCE_V1, Config(3, 3, 6)))
+    assert asyncio.run(ReinforceV1Mover.is_available(Config(3, 3, 6), cache))
+    cache.supports.assert_awaited_once_with(OpponentId.REINFORCE_V1, Config(3, 3, 6))
     cache.get.assert_not_called()

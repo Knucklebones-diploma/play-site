@@ -6,6 +6,7 @@ from dataclasses import asdict
 import math
 from pathlib import Path
 from zipfile import BadZipFile
+from zlib import error as ZlibError
 
 from aiocache import SimpleMemoryCache
 from knuclebones_core import Config
@@ -15,16 +16,20 @@ from numpy_model import NumpyV1Model
 from opponent_ids import OpponentId
 
 
-ModelKey = tuple[OpponentId, Config]
+LOAD_ERRORS = (OSError, ValueError, TypeError, EOFError, BadZipFile, ZlibError)
 
 
 class ModelUnavailableError(RuntimeError):
     pass
 
 
+class UnsupportedModelConfigError(ValueError):
+    pass
+
+
 class NpzModelCache:
     def __init__(
-        self, model_paths: Mapping[ModelKey, Path], *, ttl: float = 300,
+        self, model_paths: Mapping[OpponentId, Path], *, ttl: float = 300,
         loader: Callable[[Path], NumpyV1Model] | None = None,
     ):
         if not math.isfinite(ttl) or ttl <= 0:
@@ -34,24 +39,35 @@ class NpzModelCache:
         self._loader = NumpyV1Model.from_npz if loader is None else loader
         self._locks = {key: Lock() for key in self._paths}
 
-    def is_configured(self, key: ModelKey) -> bool:
-        # Listing opponents must not inspect archives or extend their idle TTL.
-        return key in self._paths
+    async def supports(self, opponent: OpponentId, config: Config) -> bool:
+        if opponent not in self._paths:
+            return False
+        config_dict = asdict(config)
+        # A cache read never renews the TTL. Use the loaded version until it expires.
+        model = await self._cache.get(opponent)
+        if model is not None:
+            return model.supports_config(config_dict)
+        try:
+            metadata = await run_in_threadpool(NumpyV1Model.read_metadata, self._paths[opponent])
+        except LOAD_ERRORS as error:
+            raise ModelUnavailableError("REINFORCE V1 model could not be loaded") from error
+        return config_dict in metadata["supported_configs"]
 
-    async def get(self, key: ModelKey) -> NumpyV1Model:
-        if not self.is_configured(key):
-            raise ModelUnavailableError("REINFORCE V1 is not configured for this field")
-        async with self._locks[key]:
-            model = await self._cache.get(key)
+    async def get(self, opponent: OpponentId, config: Config) -> NumpyV1Model:
+        if opponent not in self._paths:
+            raise ModelUnavailableError("REINFORCE V1 is not configured")
+        async with self._locks[opponent]:
+            model = await self._cache.get(opponent)
             if model is None:
                 try:
-                    model = await run_in_threadpool(self._loader, self._paths[key])
-                except (OSError, ValueError, TypeError, EOFError, BadZipFile) as error:
+                    model = await run_in_threadpool(self._loader, self._paths[opponent])
+                except LOAD_ERRORS as error:
                     raise ModelUnavailableError("REINFORCE V1 model could not be loaded") from error
-                if dict(model.game_config) != asdict(key[1]):
-                    raise ModelUnavailableError("REINFORCE V1 model does not match the field configuration")
+            # The archive may have been replaced since the metadata check.
+            if not model.supports_config(asdict(config)):
+                raise UnsupportedModelConfigError("REINFORCE V1 model does not support this field configuration")
             # Setting the entry restarts aiocache's expiry timer on every use.
-            await self._cache.set(key, model)
+            await self._cache.set(opponent, model)
             return model
 
     async def close(self) -> None:

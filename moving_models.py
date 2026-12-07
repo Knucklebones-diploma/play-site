@@ -33,7 +33,7 @@ class MovingAi(ABC):
         raise NotImplementedError
 
     @classmethod
-    def is_available(cls, config: Config, model_cache: NpzModelCache) -> bool:
+    async def is_available(cls, config: Config, model_cache: NpzModelCache) -> bool:
         return True
 
     def __init__(self, game: Game, *, model_cache: NpzModelCache | None = None) -> None:

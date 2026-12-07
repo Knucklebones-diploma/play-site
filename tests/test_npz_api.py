@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict
 import gc
 import os
 from pathlib import Path
@@ -19,6 +20,7 @@ from opponent_ids import OpponentId
 
 
 CONFIG = {"field_columns": 3, "field_rows": 3, "dice_sides": 6}
+RECTANGLE = Config(field_columns=2, field_rows=3, dice_sides=2)
 EMPTY = "***.***.***"
 
 
@@ -46,26 +48,26 @@ def test_v1_is_hidden_when_unconfigured_and_other_modes_work(monkeypatch):
     loader.assert_not_called()
 
 
-def test_startup_lists_and_non_v1_moves_do_not_load_configured_model(tmp_path, monkeypatch):
-    monkeypatch.setenv("REINFORCE_V1_MODEL_PATH", str(tmp_path / "not_created.npz"))
-    loader = Mock(side_effect=FileNotFoundError("not created"))
+def test_startup_listing_and_non_v1_moves_do_not_load_weights(npz_factory, monkeypatch):
+    path = npz_factory()
+    monkeypatch.setenv("REINFORCE_V1_MODEL_PATH", str(path))
+    loader = Mock(side_effect=AssertionError("Weights should not be loaded"))
+    metadata_reader = Mock(wraps=NumpyV1Model.read_metadata)
     monkeypatch.setattr(NumpyV1Model, "from_npz", loader)
+    monkeypatch.setattr(NumpyV1Model, "read_metadata", metadata_reader)
     with TestClient(main.app) as client:
-        loader.assert_not_called()
+        for opponent in (1, 2, 3):
+            assert client.get("/make_ai_move", params=move_params(model=opponent)).status_code == 200
+        metadata_reader.assert_not_called()
         for _ in range(3):
             options = client.get("/get_field_opponents", params=CONFIG).json()
             assert [option["value"] for option in options["ai"]] == [3, 4]
-        for opponent in (1, 2, 3):
-            assert client.get("/make_ai_move", params=move_params(model=opponent)).status_code == 200
-        loader.assert_not_called()
-        response = client.get("/make_ai_move", params=move_params())
-        assert response.status_code == 503
-        assert "could not be loaded" in response.json()["detail"]
-        assert loader.call_count == 1
+        metadata_reader.assert_called_with(path)
+    loader.assert_not_called()
 
 
-def test_repeated_moves_share_one_load_and_keep_response_contract(npz_factory, monkeypatch):
-    path = npz_factory(preferred_column=1)
+def test_square_and_rectangular_d2_moves_share_one_load_and_keep_response_contract(npz_factory, monkeypatch):
+    path = npz_factory((Config(**CONFIG), RECTANGLE), preferred_column=1)
     monkeypatch.setenv("REINFORCE_V1_MODEL_PATH", str(path))
     loader = Mock(wraps=NumpyV1Model.from_npz)
     monkeypatch.setattr(NumpyV1Model, "from_npz", loader)
@@ -79,7 +81,18 @@ def test_repeated_moves_share_one_load_and_keep_response_contract(npz_factory, m
                 "available_moves": [0, 1, 2],
                 "winner": None,
             }
-        assert loader.call_count == 1
+        field = asdict(RECTANGLE)
+        options = client.get("/get_field_opponents", params=field).json()
+        assert options == {"algorithms": [], "ai": [{"interface_title": "REINFORCE V1", "value": 4}]}
+        response = client.get("/make_ai_move", params=move_params(**field, dice=2, field1="1**.111", field2="2**.***"))
+        assert response.status_code == 200, response.text
+        assert response.json() == {
+            "fields": ["12*.111", "***.***"],
+            "scores": [[3, 9], [0, 0]],
+            "available_moves": [0, 1],
+            "winner": None,
+        }
+        loader.assert_called_once_with(path)
 
 
 def test_only_v1_moves_refresh_idle_ttl(npz_factory, monkeypatch):
@@ -92,7 +105,7 @@ def test_only_v1_moves_refresh_idle_ttl(npz_factory, monkeypatch):
         return await original_set(cache, key, model)
 
     monkeypatch.setattr(SimpleMemoryCache, "set", set_model)
-    key = (OpponentId.REINFORCE_V1, Config(3, 3, 6))
+    key = OpponentId.REINFORCE_V1
     with TestClient(main.app) as client:
         assert client.get("/make_ai_move", params=move_params()).status_code == 200
         assert writes == [key]
@@ -119,8 +132,8 @@ def test_unregistered_field_and_invalid_requests_do_not_load_model(npz_factory, 
     loader.assert_not_called()
 
 
-def test_finished_game_needs_no_archive(tmp_path, monkeypatch):
-    monkeypatch.setenv("REINFORCE_V1_MODEL_PATH", str(tmp_path / "not_created.npz"))
+def test_finished_game_needs_no_weights(npz_factory, monkeypatch):
+    monkeypatch.setenv("REINFORCE_V1_MODEL_PATH", str(npz_factory()))
     loader = Mock(side_effect=AssertionError("Finished game must not load weights"))
     monkeypatch.setattr(NumpyV1Model, "from_npz", loader)
     with TestClient(main.app) as client:
@@ -131,16 +144,18 @@ def test_finished_game_needs_no_archive(tmp_path, monkeypatch):
     loader.assert_not_called()
 
 
-@pytest.mark.parametrize("problem", ["missing", "corrupt", "wrong_config"])
+@pytest.mark.parametrize("problem", ["missing", "corrupt"])
 def test_unavailable_archives_return_503_without_breaking_other_opponents(tmp_path, npz_factory, monkeypatch, problem):
     path = tmp_path / "unavailable.npz"
     if problem == "corrupt":
         path.write_bytes(b"broken archive")
-    elif problem == "wrong_config":
-        path = npz_factory(Config(2, 2, 6))
     monkeypatch.setenv("REINFORCE_V1_MODEL_PATH", str(path))
     with TestClient(main.app) as client:
+        assert [item["value"] for item in client.get("/get_field_opponents", params=CONFIG).json()["ai"]] == [3]
         assert client.get("/make_ai_move", params=move_params()).status_code == 503
+        path.write_bytes(npz_factory().read_bytes())
+        assert [item["value"] for item in client.get("/get_field_opponents", params=CONFIG).json()["ai"]] == [3, 4]
+        assert client.get("/make_ai_move", params=move_params()).status_code == 200
         assert client.get("/make_ai_move", params=move_params(model=1)).status_code == 200
 
 

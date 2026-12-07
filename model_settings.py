@@ -5,15 +5,12 @@ import os
 from pathlib import Path
 from typing import Self
 
-from knuclebones_core import Config
-
-from model_cache import ModelKey
 from opponent_ids import OpponentId
 
 
 @dataclass(frozen=True)
 class ModelSettings:
-    model_paths: Mapping[ModelKey, Path]
+    model_paths: Mapping[OpponentId, Path]
     ttl_seconds: float
 
     @classmethod
@@ -25,7 +22,7 @@ class ModelSettings:
             configured_path = Path(path).expanduser()
             if not configured_path.is_absolute():
                 configured_path = Path(__file__).resolve().parent / configured_path
-            model_paths[(OpponentId.REINFORCE_V1, Config(3, 3, 6))] = configured_path
+            model_paths[OpponentId.REINFORCE_V1] = configured_path
 
         ttl_key = "NPZ_MODEL_CACHE_TTL_SECONDS"
         try:

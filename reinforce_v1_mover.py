@@ -1,3 +1,5 @@
+from dataclasses import asdict
+
 import numpy as np
 
 from knuclebones_core import Config
@@ -18,8 +20,8 @@ class ReinforceV1Mover(MovingAi):
         )
 
     @classmethod
-    def is_available(cls, config: Config, model_cache: NpzModelCache) -> bool:
-        return model_cache.is_configured((OpponentId.REINFORCE_V1, config))
+    async def is_available(cls, config: Config, model_cache: NpzModelCache) -> bool:
+        return await model_cache.supports(OpponentId.REINFORCE_V1, config)
 
     async def move(self, dice: int) -> None:
         available_moves = self.game.available_moves()
@@ -27,7 +29,7 @@ class ReinforceV1Mover(MovingAi):
             return
         if self.model_cache is None:
             raise ModelUnavailableError("REINFORCE V1 model cache is not configured")
-        model = await self.model_cache.get((OpponentId.REINFORCE_V1, self.game.config))
+        model = await self.model_cache.get(OpponentId.REINFORCE_V1, self.game.config)
         player_index = self.game.current_player - 1
         action = await run_in_threadpool(
             model.get_action,
@@ -35,6 +37,7 @@ class ReinforceV1Mover(MovingAi):
             self.game.fields[1 - player_index].to_matrix(),
             dice,
             available_moves,
+            config=asdict(self.game.config),
             # Weights are shared; the random generator is local to this request.
             rng=np.random.default_rng(),
         )

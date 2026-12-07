@@ -10,20 +10,19 @@ from numpy_model import NumpyV1Model
 
 @pytest.fixture
 def model_factory():
-    def make(config=Config(3, 3, 6), *, preferred_column=None):
-        state_size = 2 * config.field_columns * config.field_rows * (config.dice_sides + 1) + config.dice_sides
-        action_count = config.field_columns * config.field_rows
+    def make(supported_configs=(Config(3, 3, 6),), *, preferred_column=None):
+        model_config = {"max_field_columns": 3, "max_field_rows": 3, "max_dice_sides": 6}
         weights = {
-            "weight_0": np.zeros((128, state_size), dtype=np.float32),
+            "weight_0": np.zeros((128, 147), dtype=np.float32),
             "bias_0": np.zeros(128, dtype=np.float32),
             "weight_1": np.zeros((128, 128), dtype=np.float32),
             "bias_1": np.zeros(128, dtype=np.float32),
-            "weight_2": np.zeros((action_count, 128), dtype=np.float32),
-            "bias_2": np.zeros(action_count, dtype=np.float32),
+            "weight_2": np.zeros((3, 128), dtype=np.float32),
+            "bias_2": np.zeros(3, dtype=np.float32),
         }
         if preferred_column is not None:
             weights["bias_2"][preferred_column] = 1000
-        return NumpyV1Model(asdict(config), weights)
+        return NumpyV1Model(model_config, [asdict(config) for config in supported_configs], weights)
     return make
 
 
@@ -31,10 +30,10 @@ def model_factory():
 def npz_factory(tmp_path, model_factory):
     counter = 0
 
-    def write(config=Config(3, 3, 6), *, preferred_column=None):
+    def write(supported_configs=(Config(3, 3, 6),), *, preferred_column=None):
         nonlocal counter
         counter += 1
-        model = model_factory(config, preferred_column=preferred_column)
+        model = model_factory(supported_configs, preferred_column=preferred_column)
         path = tmp_path / f"model-{counter}.npz"
         np.savez_compressed(path, metadata=np.asarray(json.dumps(model.metadata)), **model.weights)
         return path

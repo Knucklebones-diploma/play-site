@@ -9,9 +9,9 @@ from pydantic import BaseModel, Field
 from typing_extensions import TypedDict
 
 from moving_models import OpponentCategory
-from model_cache import ModelUnavailableError, NpzModelCache
+from model_cache import ModelUnavailableError, NpzModelCache, UnsupportedModelConfigError
 from model_settings import ModelSettings
-from opponent_registry import OPPONENTS_BY_CONFIG
+from opponent_registry import opponents_for_config
 
 logger = logging.getLogger(__name__)
 
@@ -75,8 +75,11 @@ async def get_field_opponents(field: Annotated[FieldConfigParams, Query()], requ
         OpponentCategory.AI: ai,
     }
     config = field.to_config()
-    for opponent in OPPONENTS_BY_CONFIG.get(config, []):
-        if not opponent.is_available(config, request.app.state.model_cache):
+    for opponent in opponents_for_config(config):
+        try:
+            if not await opponent.is_available(config, request.app.state.model_cache):
+                continue
+        except ModelUnavailableError:
             continue
         metadata = opponent.metadata()
         options_by_category[metadata.category].append({
@@ -116,19 +119,16 @@ def restore_game(move: MoveRequest, config: Config, *, start_player: int) -> Gam
 @app.get("/make_ai_move")
 async def make_ai_move(move: Annotated[OpponentMoveRequest, Query()], request: Request):
     config = move.to_config()
-    opponents = OPPONENTS_BY_CONFIG.get(config, [])
-    opponent_class = next(
-        (opponent for opponent in opponents
-         if opponent.metadata().value == move.model
-         and opponent.is_available(config, request.app.state.model_cache)),
-        None,
-    )
-    if opponent_class is None:
-        raise HTTPException(status_code=400, detail="Opponent is not available for this field configuration")
-
-    game = restore_game(move, config, start_player=1)
+    opponent_class = next((opponent for opponent in opponents_for_config(config)
+                           if opponent.metadata().value == move.model), None)
+    model_cache = request.app.state.model_cache
     try:
-        await opponent_class(game, model_cache=request.app.state.model_cache).move(move.dice)
+        if opponent_class is None or not await opponent_class.is_available(config, model_cache):
+            raise UnsupportedModelConfigError
+        game = restore_game(move, config, start_player=1)
+        await opponent_class(game, model_cache=model_cache).move(move.dice)
+    except UnsupportedModelConfigError as error:
+        raise HTTPException(status_code=400, detail="Opponent is not available for this field configuration") from error
     except ModelUnavailableError as error:
         logger.exception("REINFORCE V1 move failed")
         raise HTTPException(status_code=503, detail=str(error)) from error

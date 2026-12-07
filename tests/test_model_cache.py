@@ -7,21 +7,30 @@ import weakref
 from knuclebones_core import Config
 import pytest
 
-from model_cache import ModelUnavailableError, NpzModelCache
+from model_cache import ModelUnavailableError, NpzModelCache, UnsupportedModelConfigError
 from numpy_model import NumpyV1Model
 from opponent_ids import OpponentId
 
 
 CONFIG = Config(3, 3, 6)
-KEY = (OpponentId.REINFORCE_V1, CONFIG)
+RECTANGLE = Config(2, 3, 2)
+KEY = OpponentId.REINFORCE_V1
 
 
-def test_configured_checks_do_not_load_an_archive():
-    loader = Mock()
-    cache = NpzModelCache({KEY: Path("missing.npz")}, loader=loader)
-    assert cache.is_configured(KEY)
-    assert not cache.is_configured((OpponentId.REINFORCE_V1, Config(2, 2, 6)))
-    loader.assert_not_called()
+def test_support_checks_read_metadata_without_loading_model(npz_factory):
+    async def run():
+        loader = Mock()
+        cache = NpzModelCache({KEY: npz_factory((CONFIG, RECTANGLE))}, loader=loader)
+        try:
+            assert await cache.supports(KEY, CONFIG)
+            assert await cache.supports(KEY, RECTANGLE)
+            assert not await cache.supports(KEY, Config(2, 2, 6))
+            assert not await cache.supports(OpponentId.RANDOM_MOVER, CONFIG)
+            loader.assert_not_called()
+        finally:
+            await cache.close()
+
+    asyncio.run(run())
 
 
 def test_hits_renew_timer_and_shutdown_cancels_it(model_factory, monkeypatch):
@@ -38,11 +47,12 @@ def test_hits_renew_timer_and_shutdown_cancels_it(model_factory, monkeypatch):
             return handle
 
         monkeypatch.setattr(loop, "call_later", call_later)
-        loader = Mock(side_effect=lambda _: model_factory())
+        loader = Mock(side_effect=lambda _: model_factory((CONFIG, RECTANGLE)))
         cache = NpzModelCache({KEY: Path("model.npz")}, ttl=ttl, loader=loader)
         try:
-            model = await cache.get(KEY)
-            assert await cache.get(KEY) is model
+            model = await cache.get(KEY, CONFIG)
+            assert await cache.supports(KEY, RECTANGLE)
+            assert await cache.get(KEY, RECTANGLE) is model
             loader.assert_called_once()
             first, renewed = timers
             assert first.cancelled()
@@ -60,13 +70,13 @@ def test_idle_timer_releases_model_without_requests_and_next_access_reloads(mode
         cache = NpzModelCache({KEY: Path("model.npz")}, ttl=0.02, loader=loader)
         expired = asyncio.Event()
         try:
-            model = await cache.get(KEY)
+            model = await cache.get(KEY, CONFIG)
             reference = weakref.ref(model, lambda _: expired.set())
             del model
             await asyncio.wait_for(expired.wait(), timeout=5)
             assert reference() is None
             loader.assert_called_once()
-            assert isinstance(await cache.get(KEY), NumpyV1Model)
+            assert isinstance(await cache.get(KEY, CONFIG), NumpyV1Model)
             assert loader.call_count == 2
         finally:
             await cache.close()
@@ -75,18 +85,18 @@ def test_idle_timer_releases_model_without_requests_and_next_access_reloads(mode
 
 
 def test_models_on_same_field_have_distinct_keys(model_factory):
-    other = (OpponentId.RANDOM_MOVER, CONFIG)
+    other = OpponentId.RANDOM_MOVER
 
     async def run():
         paths = {KEY: Path("first.npz"), other: Path("second.npz")}
         loader = Mock(side_effect=lambda _: model_factory())
         cache = NpzModelCache(paths, loader=loader)
         try:
-            first = await cache.get(KEY)
-            second = await cache.get(other)
+            first = await cache.get(KEY, CONFIG)
+            second = await cache.get(other, CONFIG)
             assert first is not second
-            assert await cache.get(KEY) is first
-            assert await cache.get(other) is second
+            assert await cache.get(KEY, CONFIG) is first
+            assert await cache.get(other, CONFIG) is second
             assert [call.args[0] for call in loader.call_args_list] == list(paths.values())
         finally:
             await cache.close()
@@ -102,12 +112,12 @@ def test_concurrent_first_requests_load_once(model_factory):
         calls.append(path)
         started.set()
         assert release.wait(5), "Test did not release the loader"
-        return model_factory()
+        return model_factory((CONFIG, RECTANGLE))
 
     async def run():
         cache = NpzModelCache({KEY: Path("model.npz")}, loader=load)
         try:
-            requests = [asyncio.create_task(cache.get(KEY)) for _ in range(8)]
+            requests = [asyncio.create_task(cache.get(KEY, config)) for config in (CONFIG, RECTANGLE) * 4]
             try:
                 assert await asyncio.to_thread(started.wait, 5)
             finally:
@@ -124,20 +134,20 @@ def test_concurrent_first_requests_load_once(model_factory):
 def test_missing_configuration_and_load_errors_are_not_cached(tmp_path, npz_factory):
     async def run():
         with pytest.raises(ModelUnavailableError, match="not configured"):
-            await NpzModelCache({}).get(KEY)
+            await NpzModelCache({}).get(KEY, CONFIG)
         path = tmp_path / "later.npz"
         cache = NpzModelCache({KEY: path})
         try:
             with pytest.raises(ModelUnavailableError, match="could not be loaded"):
-                await cache.get(KEY)
+                await cache.get(KEY, CONFIG)
             path.write_bytes(b"broken archive")
             with pytest.raises(ModelUnavailableError, match="could not be loaded"):
-                await cache.get(KEY)
-            path.write_bytes(npz_factory(Config(2, 2, 6)).read_bytes())
-            with pytest.raises(ModelUnavailableError, match="does not match"):
-                await cache.get(KEY)
-            path.write_bytes(npz_factory(CONFIG).read_bytes())
-            assert isinstance(await cache.get(KEY), NumpyV1Model)
+                await cache.get(KEY, CONFIG)
+            path.write_bytes(npz_factory((RECTANGLE,)).read_bytes())
+            with pytest.raises(UnsupportedModelConfigError, match="does not support"):
+                await cache.get(KEY, CONFIG)
+            path.write_bytes(npz_factory().read_bytes())
+            assert isinstance(await cache.get(KEY, CONFIG), NumpyV1Model)
         finally:
             await cache.close()
 
