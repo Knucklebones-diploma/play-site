@@ -1,0 +1,150 @@
+import asyncio
+from pathlib import Path
+from threading import Event
+from unittest.mock import Mock
+import weakref
+
+from knuclebones_core import Config
+import pytest
+
+from model_cache import ModelUnavailableError, NpzModelCache
+from numpy_model import NumpyV1Model
+from opponent_ids import OpponentId
+
+
+CONFIG = Config(3, 3, 6)
+KEY = (OpponentId.REINFORCE_V1, CONFIG)
+
+
+def test_configured_checks_do_not_load_an_archive():
+    loader = Mock()
+    cache = NpzModelCache({KEY: Path("missing.npz")}, loader=loader)
+    assert cache.is_configured(KEY)
+    assert not cache.is_configured((OpponentId.REINFORCE_V1, Config(2, 2, 6)))
+    loader.assert_not_called()
+
+
+def test_hits_renew_timer_and_shutdown_cancels_it(model_factory, monkeypatch):
+    async def run():
+        ttl = 300
+        loop = asyncio.get_running_loop()
+        original = loop.call_later
+        timers = []
+
+        def call_later(delay, callback, *args, **kwargs):
+            handle = original(delay, callback, *args, **kwargs)
+            if delay == ttl:
+                timers.append(handle)
+            return handle
+
+        monkeypatch.setattr(loop, "call_later", call_later)
+        loader = Mock(side_effect=lambda _: model_factory())
+        cache = NpzModelCache({KEY: Path("model.npz")}, ttl=ttl, loader=loader)
+        try:
+            model = await cache.get(KEY)
+            assert await cache.get(KEY) is model
+            loader.assert_called_once()
+            first, renewed = timers
+            assert first.cancelled()
+            assert not renewed.cancelled()
+        finally:
+            await cache.close()
+        assert renewed.cancelled()
+
+    asyncio.run(run())
+
+
+def test_idle_timer_releases_model_without_requests_and_next_access_reloads(model_factory):
+    async def run():
+        loader = Mock(side_effect=lambda _: model_factory())
+        cache = NpzModelCache({KEY: Path("model.npz")}, ttl=0.02, loader=loader)
+        expired = asyncio.Event()
+        try:
+            model = await cache.get(KEY)
+            reference = weakref.ref(model, lambda _: expired.set())
+            del model
+            await asyncio.wait_for(expired.wait(), timeout=5)
+            assert reference() is None
+            loader.assert_called_once()
+            assert isinstance(await cache.get(KEY), NumpyV1Model)
+            assert loader.call_count == 2
+        finally:
+            await cache.close()
+
+    asyncio.run(run())
+
+
+def test_models_on_same_field_have_distinct_keys(model_factory):
+    other = (OpponentId.RANDOM_MOVER, CONFIG)
+
+    async def run():
+        paths = {KEY: Path("first.npz"), other: Path("second.npz")}
+        loader = Mock(side_effect=lambda _: model_factory())
+        cache = NpzModelCache(paths, loader=loader)
+        try:
+            first = await cache.get(KEY)
+            second = await cache.get(other)
+            assert first is not second
+            assert await cache.get(KEY) is first
+            assert await cache.get(other) is second
+            assert [call.args[0] for call in loader.call_args_list] == list(paths.values())
+        finally:
+            await cache.close()
+
+    asyncio.run(run())
+
+
+def test_concurrent_first_requests_load_once(model_factory):
+    started, release = Event(), Event()
+    calls = []
+
+    def load(path):
+        calls.append(path)
+        started.set()
+        assert release.wait(5), "Test did not release the loader"
+        return model_factory()
+
+    async def run():
+        cache = NpzModelCache({KEY: Path("model.npz")}, loader=load)
+        try:
+            requests = [asyncio.create_task(cache.get(KEY)) for _ in range(8)]
+            try:
+                assert await asyncio.to_thread(started.wait, 5)
+            finally:
+                release.set()
+            return await asyncio.gather(*requests)
+        finally:
+            await cache.close()
+
+    models = asyncio.run(run())
+    assert len(calls) == 1
+    assert all(model is models[0] for model in models)
+
+
+def test_missing_configuration_and_load_errors_are_not_cached(tmp_path, npz_factory):
+    async def run():
+        with pytest.raises(ModelUnavailableError, match="not configured"):
+            await NpzModelCache({}).get(KEY)
+        path = tmp_path / "later.npz"
+        cache = NpzModelCache({KEY: path})
+        try:
+            with pytest.raises(ModelUnavailableError, match="could not be loaded"):
+                await cache.get(KEY)
+            path.write_bytes(b"broken archive")
+            with pytest.raises(ModelUnavailableError, match="could not be loaded"):
+                await cache.get(KEY)
+            path.write_bytes(npz_factory(Config(2, 2, 6)).read_bytes())
+            with pytest.raises(ModelUnavailableError, match="does not match"):
+                await cache.get(KEY)
+            path.write_bytes(npz_factory(CONFIG).read_bytes())
+            assert isinstance(await cache.get(KEY), NumpyV1Model)
+        finally:
+            await cache.close()
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("ttl", [0, -1, float("nan"), float("inf")])
+def test_invalid_ttl_is_rejected(ttl):
+    with pytest.raises(ValueError, match="TTL"):
+        NpzModelCache({}, ttl=ttl)

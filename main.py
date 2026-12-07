@@ -1,3 +1,5 @@
+from contextlib import asynccontextmanager
+import logging
 from typing import Annotated
 
 from fastapi import FastAPI, HTTPException, Query, Request
@@ -7,9 +9,26 @@ from pydantic import BaseModel, Field
 from typing_extensions import TypedDict
 
 from moving_models import OpponentCategory
+from model_cache import ModelUnavailableError, NpzModelCache
+from model_settings import ModelSettings
 from opponent_registry import OPPONENTS_BY_CONFIG
 
-app = FastAPI()
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    settings = ModelSettings.from_env()
+    model_cache = NpzModelCache(settings.model_paths, ttl=settings.ttl_seconds)
+    app.state.model_cache = model_cache
+    try:
+        yield
+    finally:
+        await model_cache.close()
+        del app.state.model_cache
+
+
+app = FastAPI(lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -48,14 +67,17 @@ class FieldOpponents(TypedDict):
 
 
 @app.get("/get_field_opponents")
-async def get_field_opponents(field: Annotated[FieldConfigParams, Query()]) -> FieldOpponents:
+async def get_field_opponents(field: Annotated[FieldConfigParams, Query()], request: Request) -> FieldOpponents:
     algorithms: list[OpponentOption] = []
     ai: list[OpponentOption] = []
     options_by_category = {
         OpponentCategory.ALGORITHMS: algorithms,
         OpponentCategory.AI: ai,
     }
-    for opponent in OPPONENTS_BY_CONFIG.get(field.to_config(), []):
+    config = field.to_config()
+    for opponent in OPPONENTS_BY_CONFIG.get(config, []):
+        if not opponent.is_available(config, request.app.state.model_cache):
+            continue
         metadata = opponent.metadata()
         options_by_category[metadata.category].append({
             "interface_title": metadata.interface_title,
@@ -92,18 +114,24 @@ def restore_game(move: MoveRequest, config: Config, *, start_player: int) -> Gam
 
 
 @app.get("/make_ai_move")
-async def make_ai_move(move: Annotated[OpponentMoveRequest, Query()]):
+async def make_ai_move(move: Annotated[OpponentMoveRequest, Query()], request: Request):
     config = move.to_config()
     opponents = OPPONENTS_BY_CONFIG.get(config, [])
     opponent_class = next(
-        (opponent for opponent in opponents if opponent.metadata().value == move.model),
+        (opponent for opponent in opponents
+         if opponent.metadata().value == move.model
+         and opponent.is_available(config, request.app.state.model_cache)),
         None,
     )
     if opponent_class is None:
         raise HTTPException(status_code=400, detail="Opponent is not available for this field configuration")
 
     game = restore_game(move, config, start_player=1)
-    opponent_class(game).move(move.dice)
+    try:
+        await opponent_class(game, model_cache=request.app.state.model_cache).move(move.dice)
+    except ModelUnavailableError as error:
+        logger.exception("REINFORCE V1 move failed")
+        raise HTTPException(status_code=503, detail=str(error)) from error
 
     return {
         "fields": list(map(str, game.fields)),

@@ -1,11 +1,17 @@
+from __future__ import annotations
+
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from enum import StrEnum
 from random import choice
+from typing import TYPE_CHECKING
 
-from knuclebones_core import Game
+from knuclebones_core import Config, Game
 
 from opponent_ids import OpponentId
+
+if TYPE_CHECKING:
+    from model_cache import NpzModelCache
 
 
 class OpponentCategory(StrEnum):
@@ -26,10 +32,15 @@ class MovingAi(ABC):
     def metadata(cls) -> OpponentMetadata:
         raise NotImplementedError
 
-    def __init__(self, game: Game) -> None:
-        self.game = game
+    @classmethod
+    def is_available(cls, config: Config, model_cache: NpzModelCache) -> bool:
+        return True
 
-    def move(self, dice: int) -> None:
+    def __init__(self, game: Game, *, model_cache: NpzModelCache | None = None) -> None:
+        self.game = game
+        self.model_cache = model_cache
+
+    async def move(self, dice: int) -> None:
         pass
 
 
@@ -42,7 +53,7 @@ class LeftMover(MovingAi):
             category=OpponentCategory.ALGORITHMS,
         )
 
-    def move(self, dice: int) -> None:
+    async def move(self, dice: int) -> None:
         available_moves = self.game.available_moves()
 
         if len(available_moves) != 0:
@@ -58,7 +69,7 @@ class RightMover(MovingAi):
             category=OpponentCategory.ALGORITHMS,
         )
 
-    def move(self, dice: int) -> None:
+    async def move(self, dice: int) -> None:
         available_moves = self.game.available_moves()
 
         if len(available_moves) != 0:
@@ -74,7 +85,7 @@ class RandomMover(MovingAi):
             category=OpponentCategory.AI,
         )
 
-    def move(self, dice: int) -> None:
+    async def move(self, dice: int) -> None:
         available_moves = self.game.available_moves()
 
         if len(available_moves) != 0:

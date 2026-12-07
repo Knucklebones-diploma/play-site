@@ -1,0 +1,223 @@
+from concurrent.futures import ThreadPoolExecutor
+import gc
+import os
+from pathlib import Path
+import subprocess
+import sys
+from threading import Event
+from unittest.mock import Mock
+import weakref
+
+from aiocache import SimpleMemoryCache
+from fastapi.testclient import TestClient
+from knuclebones_core import Config
+import pytest
+
+import main
+from numpy_model import NumpyV1Model
+from opponent_ids import OpponentId
+
+
+CONFIG = {"field_columns": 3, "field_rows": 3, "dice_sides": 6}
+EMPTY = "***.***.***"
+
+
+def move_params(**kwargs):
+    return {**CONFIG, "dice": 6, "field1": EMPTY, "field2": EMPTY, "model": int(OpponentId.REINFORCE_V1), **kwargs}
+
+
+@pytest.fixture(autouse=True)
+def isolated_model_environment(monkeypatch):
+    for name in ("REINFORCE_V1_MODEL_PATH", "NPZ_MODEL_CACHE_TTL_SECONDS"):
+        monkeypatch.delenv(name, raising=False)
+
+
+def test_v1_is_hidden_when_unconfigured_and_other_modes_work(monkeypatch):
+    loader = Mock(side_effect=AssertionError("No archive should be read"))
+    monkeypatch.setattr(NumpyV1Model, "from_npz", loader)
+    with TestClient(main.app) as client:
+        options = client.get("/get_field_opponents", params=CONFIG)
+        assert options.status_code == 200
+        assert [option["value"] for option in options.json()["algorithms"]] == [1, 2]
+        assert [option["value"] for option in options.json()["ai"]] == [3]
+        assert client.get("/make_ai_move", params=move_params()).status_code == 400
+        for opponent in (1, 2, 3):
+            assert client.get("/make_ai_move", params=move_params(model=opponent)).status_code == 200
+    loader.assert_not_called()
+
+
+def test_startup_lists_and_non_v1_moves_do_not_load_configured_model(tmp_path, monkeypatch):
+    monkeypatch.setenv("REINFORCE_V1_MODEL_PATH", str(tmp_path / "not_created.npz"))
+    loader = Mock(side_effect=FileNotFoundError("not created"))
+    monkeypatch.setattr(NumpyV1Model, "from_npz", loader)
+    with TestClient(main.app) as client:
+        loader.assert_not_called()
+        for _ in range(3):
+            options = client.get("/get_field_opponents", params=CONFIG).json()
+            assert [option["value"] for option in options["ai"]] == [3, 4]
+        for opponent in (1, 2, 3):
+            assert client.get("/make_ai_move", params=move_params(model=opponent)).status_code == 200
+        loader.assert_not_called()
+        response = client.get("/make_ai_move", params=move_params())
+        assert response.status_code == 503
+        assert "could not be loaded" in response.json()["detail"]
+        assert loader.call_count == 1
+
+
+def test_repeated_moves_share_one_load_and_keep_response_contract(npz_factory, monkeypatch):
+    path = npz_factory(preferred_column=1)
+    monkeypatch.setenv("REINFORCE_V1_MODEL_PATH", str(path))
+    loader = Mock(wraps=NumpyV1Model.from_npz)
+    monkeypatch.setattr(NumpyV1Model, "from_npz", loader)
+    with TestClient(main.app) as client:
+        for _ in range(3):
+            response = client.get("/make_ai_move", params=move_params())
+            assert response.status_code == 200, response.text
+            assert response.json() == {
+                "fields": ["***.6**.***", EMPTY],
+                "scores": [[0, 6, 0], [0, 0, 0]],
+                "available_moves": [0, 1, 2],
+                "winner": None,
+            }
+        assert loader.call_count == 1
+
+
+def test_only_v1_moves_refresh_idle_ttl(npz_factory, monkeypatch):
+    monkeypatch.setenv("REINFORCE_V1_MODEL_PATH", str(npz_factory()))
+    original_set = SimpleMemoryCache.set
+    writes = []
+
+    async def set_model(cache, key, model):
+        writes.append(key)
+        return await original_set(cache, key, model)
+
+    monkeypatch.setattr(SimpleMemoryCache, "set", set_model)
+    key = (OpponentId.REINFORCE_V1, Config(3, 3, 6))
+    with TestClient(main.app) as client:
+        assert client.get("/make_ai_move", params=move_params()).status_code == 200
+        assert writes == [key]
+        assert client.get("/get_field_opponents", params=CONFIG).status_code == 200
+        assert client.get("/make_ai_move", params=move_params(model=1)).status_code == 200
+        assert client.get("/make_ai_move", params=move_params(field1="111.111.111")).status_code == 200
+        assert writes == [key]
+        assert client.get("/make_ai_move", params=move_params()).status_code == 200
+        assert writes == [key, key]
+
+
+def test_unregistered_field_and_invalid_requests_do_not_load_model(npz_factory, monkeypatch):
+    monkeypatch.setenv("REINFORCE_V1_MODEL_PATH", str(npz_factory()))
+    loader = Mock(side_effect=AssertionError("Request must fail before loading"))
+    monkeypatch.setattr(NumpyV1Model, "from_npz", loader)
+    with TestClient(main.app) as client:
+        field = {"field_columns": 2, "field_rows": 2, "dice_sides": 6}
+        options = client.get("/get_field_opponents", params=field).json()
+        assert all(option["value"] != 4 for option in options["ai"])
+        assert client.get("/make_ai_move", params=move_params(**field, field1="**.**", field2="**.**")).status_code == 400
+        assert client.get("/make_ai_move", params=move_params(model=999)).status_code == 400
+        for invalid in ({"dice": 0}, {"dice": 7}, {"field1": "invalid"}):
+            assert client.get("/make_ai_move", params=move_params(**invalid)).status_code == 422
+    loader.assert_not_called()
+
+
+def test_finished_game_needs_no_archive(tmp_path, monkeypatch):
+    monkeypatch.setenv("REINFORCE_V1_MODEL_PATH", str(tmp_path / "not_created.npz"))
+    loader = Mock(side_effect=AssertionError("Finished game must not load weights"))
+    monkeypatch.setattr(NumpyV1Model, "from_npz", loader)
+    with TestClient(main.app) as client:
+        response = client.get("/make_ai_move", params=move_params(field1="111.111.111"))
+        assert response.status_code == 200
+        assert response.json()["winner"] is not None
+        assert response.json()["fields"] == ["111.111.111", EMPTY]
+    loader.assert_not_called()
+
+
+@pytest.mark.parametrize("problem", ["missing", "corrupt", "wrong_config"])
+def test_unavailable_archives_return_503_without_breaking_other_opponents(tmp_path, npz_factory, monkeypatch, problem):
+    path = tmp_path / "unavailable.npz"
+    if problem == "corrupt":
+        path.write_bytes(b"broken archive")
+    elif problem == "wrong_config":
+        path = npz_factory(Config(2, 2, 6))
+    monkeypatch.setenv("REINFORCE_V1_MODEL_PATH", str(path))
+    with TestClient(main.app) as client:
+        assert client.get("/make_ai_move", params=move_params()).status_code == 503
+        assert client.get("/make_ai_move", params=move_params(model=1)).status_code == 200
+
+
+def test_parallel_first_http_moves_load_once_and_do_not_block_listing(npz_factory, monkeypatch):
+    path = npz_factory(preferred_column=0)
+    monkeypatch.setenv("REINFORCE_V1_MODEL_PATH", str(path))
+    original = NumpyV1Model.from_npz
+    started, release = Event(), Event()
+    calls = []
+
+    def load(path):
+        calls.append(path)
+        started.set()
+        assert release.wait(5), "The event loop was blocked during model loading"
+        return original(path)
+
+    monkeypatch.setattr(NumpyV1Model, "from_npz", load)
+    with TestClient(main.app) as client, ThreadPoolExecutor(max_workers=6) as pool:
+        futures = [pool.submit(client.get, "/make_ai_move", params=move_params()) for _ in range(6)]
+        try:
+            assert started.wait(5)
+            assert client.get("/get_field_opponents", params=CONFIG).status_code == 200
+            assert client.get("/make_ai_move", params=move_params(model=2)).status_code == 200
+        finally:
+            release.set()
+        responses = [future.result(timeout=10) for future in futures]
+    assert all(response.status_code == 200 for response in responses)
+    assert len(calls) == 1
+
+
+def test_lifespan_shutdown_releases_cache(npz_factory, monkeypatch):
+    monkeypatch.setenv("REINFORCE_V1_MODEL_PATH", str(npz_factory()))
+    original = NumpyV1Model.from_npz
+    loaded = []
+
+    def load(path):
+        model = original(path)
+        loaded.append(weakref.ref(model))
+        return model
+
+    monkeypatch.setattr(NumpyV1Model, "from_npz", load)
+    with TestClient(main.app) as client:
+        assert client.get("/make_ai_move", params=move_params()).status_code == 200
+        reference, = loaded
+        assert reference() is not None
+    gc.collect()
+    assert reference() is None
+    assert not hasattr(main.app.state, "model_cache")
+
+
+def test_server_inference_does_not_import_training_or_heavy_frameworks(npz_factory):
+    path = npz_factory(preferred_column=0)
+    root = Path(__file__).resolve().parents[1]
+    script = """
+import importlib.abc
+import sys
+
+class BlockTrainingDependencies(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname.split('.')[0] in {'torch', 'tensorflow', 'icecream', 'ai_models'}:
+            raise ImportError('Unexpected training dependency: ' + fullname)
+
+sys.meta_path.insert(0, BlockTrainingDependencies())
+from fastapi.testclient import TestClient
+from main import app
+with TestClient(app) as client:
+    response = client.get('/make_ai_move', params={
+        'field_columns': 3, 'field_rows': 3, 'dice_sides': 6,
+        'dice': 6, 'field1': '***.***.***', 'field2': '***.***.***', 'model': 4,
+    })
+    assert response.status_code == 200, response.text
+assert not {'torch', 'tensorflow', 'icecream', 'ai_models'} & sys.modules.keys()
+print('NPZ server inference without training dependencies: OK')
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", script], cwd=root, capture_output=True, text=True, timeout=30,
+        env={**os.environ, "REINFORCE_V1_MODEL_PATH": str(path)},
+    )
+    assert result.returncode == 0, result.stderr
+    assert "inference without training dependencies: OK" in result.stdout
