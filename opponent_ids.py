@@ -1,0 +1,7 @@
+from enum import IntEnum
+
+
+class OpponentId(IntEnum):
+    LEFT_MOVER = 1
+    RIGHT_MOVER = 2
+    RANDOM_MOVER = 3

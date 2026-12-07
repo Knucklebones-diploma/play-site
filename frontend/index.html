@@ -10,7 +10,7 @@
 <div>
     <h1>Start game</h1>
     <div>
-        <select name="dice dimentions" id="dice">
+        <select name="dice_sides" id="dice">
             <option value="1">1</option>
             <option value="2">2</option>
             <option value="3">3</option>
@@ -18,7 +18,7 @@
             <option value="5">5</option>
             <option value="6" selected>6</option>
         </select>
-        <label for="dice">Dice dimensions</label>
+        <label for="dice">Dice sides</label>
         <div class="grid_picker">
             <div class="grid">
                 <!-- 3x3 клетки -->
@@ -39,22 +39,14 @@
         </div>
     </div>
     <div>
+        <p class="opponent_status" role="status"></p>
         <section>
             <h2>Algorithms</h2>
-            <div>
-                <a href="/game?model=optimal">optimal</a>
-                <a href="/game?model=easy">easy</a>
-                <a href="/game?model=greedy">greedy</a>
-                <a href="/game?model=warrior">warrior</a>
-            </div>
+            <ul id="algorithm-opponents"></ul>
         </section>
         <section>
             <h2>Neural networks</h2>
-            <div>
-                <a href="/game?model=test">v1</a>
-                <a href="/game?model=test">v2</a>
-                <a href="/game?model=test">v3</a>
-            </div>
+            <ul id="ai-opponents"></ul>
         </section>
     </div>
 </div>

@@ -16,50 +16,7 @@
             <div class="rolled_dice opponent dice"></div>
         </div>
         <div class="game_field_wrapper">
-            <div class="game_field opponent_field">
-                <div class="column_wrapper">
-                    <div class="column">
-                        <div class="cell">
-                            <div class="dice"></div>
-                        </div>
-                        <div class="cell">
-                            <div class="dice"></div>
-                        </div>
-                        <div class="cell">
-                            <div class="dice"></div>
-                        </div>
-                    </div>
-                    <p class="column_score">0</p>
-                </div>
-                <div class="column_wrapper">
-                    <div class="column">
-                        <div class="cell">
-                            <div class="dice"></div>
-                        </div>
-                        <div class="cell">
-                            <div class="dice"></div>
-                        </div>
-                        <div class="cell">
-                            <div class="dice"></div>
-                        </div>
-                    </div>
-                    <p class="column_score">0</p>
-                </div>
-                <div class="column_wrapper">
-                    <div class="column">
-                        <div class="cell">
-                            <div class="dice"></div>
-                        </div>
-                        <div class="cell">
-                            <div class="dice"></div>
-                        </div>
-                        <div class="cell">
-                            <div class="dice"></div>
-                        </div>
-                    </div>
-                    <p class="column_score">0</p>
-                </div>
-            </div>
+            <div class="game_field opponent_field"></div>
         </div>
         <div class="sum_result">
             <p>Σ <span class="sum_result_text"></span></p>
@@ -81,50 +38,7 @@
             <div class="rolled_dice my dice"></div>
         </div>
         <div class="game_field_wrapper">
-            <div class="game_field my_field">
-                <div class="column_wrapper">
-                    <p class="column_score">0</p>
-                    <div class="column">
-                        <div class="cell">
-                            <div class="dice"></div>
-                        </div>
-                        <div class="cell">
-                            <div class="dice"></div>
-                        </div>
-                        <div class="cell">
-                            <div class="dice"></div>
-                        </div>
-                    </div>
-                </div>
-                <div class="column_wrapper">
-                    <p class="column_score">0</p>
-                    <div class="column">
-                        <div class="cell">
-                            <div class="dice"></div>
-                        </div>
-                        <div class="cell">
-                            <div class="dice"></div>
-                        </div>
-                        <div class="cell">
-                            <div class="dice"></div>
-                        </div>
-                    </div>
-                </div>
-                <div class="column_wrapper">
-                    <p class="column_score">0</p>
-                    <div class="column">
-                        <div class="cell">
-                            <div class="dice"></div>
-                        </div>
-                        <div class="cell">
-                            <div class="dice"></div>
-                        </div>
-                        <div class="cell">
-                            <div class="dice"></div>
-                        </div>
-                    </div>
-                </div>
-            </div>
+            <div class="game_field my_field"></div>
         </div>
         <div class="sum_result">
             <p>Σ <span class="sum_result_text"></span></p>
@@ -134,6 +48,17 @@
 <menu class="menu">
     new game
 </menu>
+<template id="field-column">
+    <div class="column_wrapper">
+        <p class="column_score">0</p>
+        <div class="column"></div>
+    </div>
+</template>
+<template id="field-cell">
+    <div class="cell">
+        <div class="dice"></div>
+    </div>
+</template>
 </body>
 <script src="scripts/game.js"></script>
 </html>

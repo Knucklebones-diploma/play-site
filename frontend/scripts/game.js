@@ -3,13 +3,13 @@ axios.defaults.baseURL = 'http://127.0.0.1:8000/'
 const params = new URLSearchParams(window.location.search);
 
 const config = {
-    rows: Number(params.get('rows')) || 3,
-    columns: Number(params.get('columns')) || 3,
-    diceDimensions: Number(params.get('diceDimensions')) || 6,
-    model: params.get('model') || 'easy'
+    field_rows: Number(params.get('rows') ?? 3),
+    field_columns: Number(params.get('columns') ?? 3),
+    dice_sides: Number(params.get('diceDimensions') ?? 6),
 };
+const model = Number(params.get('model'));
 
-const roll_dice = () => Math.ceil(Math.random() * config.diceDimensions)
+const roll_dice = () => Math.floor(Math.random() * config.dice_sides) + 1
 
 const displayDiceRoll = (player_move, dice_result) => {
     const playerClass = player_move === 0 ? 'opponent' : 'my'
@@ -31,10 +31,11 @@ let playerMove = 0
 const getAiMove = async (diceRoll, field1, field2) => {
     const request = await axios.get('/make_ai_move', {
         params: {
+            ...config,
             dice: diceRoll,
             field1: field1,
             field2: field2,
-            model: config.model
+            model
         }
     })
     await new Promise(resolve => setTimeout(() => resolve(), 1000))
@@ -60,8 +61,9 @@ const applyNewField = (player, newField) => {
     }
 }
 
-const requestFieldMove = async (diceRoll, column, field1, field2, player = 1) => {
+const requestFieldMove = async (diceRoll, column, field1, field2) => {
     const request = await axios.post('/make_move', {
+        ...config,
         dice: diceRoll,
         column,
         field1,
@@ -106,11 +108,11 @@ const applyMove = (player, moveResult) => {
 }
 
 const displayWinner = (winner) => {
-    window.location.href = `/winner?won=${winner}`
+    window.location.href = `winner.html?won=${winner}`
 }
 
 const updateAvailableMoves = (availableMoves) => {
-    const totalMoves = Array.from({length: 3}, (_, i) => i)
+    const totalMoves = Array.from({length: config.field_columns}, (_, i) => i)
     available_moves = availableMoves
     const unavailableMoves = totalMoves.filter((_, index) => !available_moves.includes(index))
 
@@ -131,7 +133,7 @@ async function handleFieldClick(event) {
     const field2 = playerMoveData.field2
     playerMoveData = null
 
-    const moveResult = await requestFieldMove(diceRoll, selectedColumn, field1, field2, selectedColumn)
+    const moveResult = await requestFieldMove(diceRoll, selectedColumn, field1, field2)
     updateAvailableMoves(moveResult.available_moves)
     applyMove(1, moveResult)
 
@@ -169,14 +171,47 @@ const handleTwoPlayersMove = async (field1, field2) => {
 var playerMoveData = null
 var available_moves = null
 
-const main = () => {
-    const myFieldSelector = document.querySelector('.my_field')
-    myFieldSelector.addEventListener('click', handleFieldClick)
+const renderField = (field, scoreBelow = false) => {
+    const columnTemplate = document.querySelector('#field-column').content.firstElementChild
+    const cellTemplate = document.querySelector('#field-cell').content.firstElementChild
 
-    let field1 = '***.***.***'
-    let field2 = '***.***.***'
+    for (let col = 0; col < config.field_columns; col++) {
+        const columnWrapper = columnTemplate.cloneNode(true)
+        const column = columnWrapper.querySelector('.column')
 
-    handleTwoPlayersMove(field1, field2)
+        for (let row = 0; row < config.field_rows; row++) {
+            column.append(cellTemplate.cloneNode(true))
+        }
+
+        if (scoreBelow) columnWrapper.append(columnWrapper.querySelector('.column_score'))
+        field.append(columnWrapper)
+    }
+}
+
+const main = async () => {
+    const header = document.querySelector('.header')
+    header.textContent = 'Loading game...'
+
+    try {
+        const { data: opponents } = await axios.get('/get_field_opponents', { params: config })
+        const isAvailable = [...opponents.algorithms, ...opponents.ai].some(opponent => opponent.value === model)
+        if (!isAvailable) {
+            header.textContent = 'This opponent is unavailable for the selected field.'
+            return
+        }
+
+        const myField = document.querySelector('.my_field')
+        renderField(myField)
+        renderField(document.querySelector('.opponent_field'), true)
+        myField.addEventListener('click', handleFieldClick)
+        changeHeaderMoveText(playerMove)
+
+        const emptyColumn = '*'.repeat(config.field_rows)
+        const emptyField = Array(config.field_columns).fill(emptyColumn).join('.')
+        await handleTwoPlayersMove(emptyField, emptyField)
+    } catch {
+        header.textContent = 'Could not start the game.'
+    }
 }
 
 main()

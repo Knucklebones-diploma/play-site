@@ -1,37 +1,99 @@
 const grid = document.querySelector('.grid');
 const gridSize = document.querySelector('.grid_size');
+const dice = document.querySelector('#dice');
+const opponentStatus = document.querySelector('.opponent_status');
+const opponentLists = {
+    algorithms: document.querySelector('#algorithm-opponents'),
+    ai: document.querySelector('#ai-opponents'),
+};
 
-let selectedSize = { rows: 2, cols: 2 };
+let selectedSize = { rows: 3, cols: 3 };
+let opponentRequest;
 
-grid.addEventListener('mouseover', (event) => {
+const getCellSize = (event) => {
     const cell = event.target.closest('.cell');
+    if (!cell) return null;
 
-    if (!cell) return;
+    const rows = Number(cell.dataset.row);
+    const cols = Number(cell.dataset.col);
 
-    const row = Number(cell.dataset.row);
-    const col = Number(cell.dataset.col);
+    return rows === 1 && cols === 1 ? null : { rows, cols };
+};
 
-    const isNotAllowed = row === 1 && col === 1;
-
-    if (isNotAllowed) return;
-
-    selectedSize = { rows: row, cols: col };
-
+const highlightSize = ({ rows, cols }) => {
     grid.querySelectorAll('.cell').forEach((item) => {
-        const itemRow = Number(item.dataset.row);
-        const itemCol = Number(item.dataset.col);
+        const row = Number(item.dataset.row);
+        const col = Number(item.dataset.col);
 
-        item.classList.toggle(
-            'active',
-            itemRow <= row && itemCol <= col
-        );
+        item.classList.toggle('active', row <= rows && col <= cols);
+    });
+};
+
+const loadOpponents = async () => {
+    opponentRequest?.abort();
+    opponentRequest = new AbortController();
+    const { signal } = opponentRequest;
+
+    const { rows, cols } = selectedSize;
+    const diceSides = dice.value;
+    const query = new URLSearchParams({
+        field_columns: cols,
+        field_rows: rows,
+        dice_sides: diceSides,
     });
 
-    gridSize.textContent = `${row} × ${col}`;
+    for (const list of Object.values(opponentLists)) list.replaceChildren();
+    opponentStatus.textContent = 'Loading opponents...';
+
+    try {
+        const response = await fetch(`http://127.0.0.1:8000/get_field_opponents?${query}`, { signal });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const opponents = await response.json();
+        if (signal.aborted) return;
+
+        for (const [category, list] of Object.entries(opponentLists)) {
+            for (const opponent of opponents[category]) {
+                const gameParams = new URLSearchParams({
+                    rows,
+                    columns: cols,
+                    diceDimensions: diceSides,
+                    model: opponent.value,
+                });
+                const link = document.createElement('a');
+                link.href = `game.html?${gameParams}`;
+                link.textContent = opponent.interface_title;
+
+                const item = document.createElement('li');
+                item.append(link);
+                list.append(item);
+            }
+        }
+
+        opponentStatus.textContent = opponents.algorithms.length || opponents.ai.length
+            ? ''
+            : 'No opponents available for this field.';
+    } catch {
+        if (!signal.aborted) opponentStatus.textContent = 'Could not load opponents.';
+    }
+};
+
+grid.addEventListener('mouseover', (event) => {
+    highlightSize(getCellSize(event) ?? selectedSize);
 });
 
-grid.addEventListener('click', () => {
-    if (selectedSize.rows === 1 && selectedSize.cols === 1) return;
+grid.addEventListener('mouseleave', () => highlightSize(selectedSize));
 
-    console.log('Selected size:', selectedSize);
+grid.addEventListener('click', (event) => {
+    const size = getCellSize(event);
+    if (!size) return;
+
+    selectedSize = size;
+    highlightSize(selectedSize);
+    gridSize.textContent = `${size.rows} × ${size.cols}`;
+    loadOpponents();
 });
+
+dice.addEventListener('change', loadOpponents);
+
+highlightSize(selectedSize);
+loadOpponents();

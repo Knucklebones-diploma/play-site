@@ -1,11 +1,13 @@
-from abc import ABC
+from typing import Annotated
 
-from fastapi import FastAPI, Request, HTTPException
-from knuclebones_core import PlayerField, Game, Config
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from knuclebones_core import Config, Game
+from pydantic import BaseModel, Field
+from typing_extensions import TypedDict
 
-from moving_models import LeftMover, RightMover, RandomMover
+from moving_models import OpponentCategory
+from opponent_registry import OPPONENTS_BY_CONFIG
 
 app = FastAPI()
 
@@ -18,22 +20,90 @@ app.add_middleware(
 )
 
 
-def get_moving_ai(model: str, game: Game):
-    if model == 'left':
-        return LeftMover(game)
-    elif model == 'right':
-        return RightMover(game)
-    else:
-        return RandomMover(game)
+FieldSize = Annotated[int, Field(gt=0)]
+DiceSides = Annotated[int, Field(ge=1, le=6)]
+
+
+class FieldConfigParams(BaseModel):
+    field_columns: FieldSize
+    field_rows: FieldSize
+    dice_sides: DiceSides
+
+    def to_config(self) -> Config:
+        return Config(
+            field_columns=self.field_columns,
+            field_rows=self.field_rows,
+            dice_sides=self.dice_sides,
+        )
+
+
+class OpponentOption(TypedDict):
+    interface_title: str
+    value: int
+
+
+class FieldOpponents(TypedDict):
+    algorithms: list[OpponentOption]
+    ai: list[OpponentOption]
+
+
+@app.get("/get_field_opponents")
+async def get_field_opponents(field: Annotated[FieldConfigParams, Query()]) -> FieldOpponents:
+    algorithms: list[OpponentOption] = []
+    ai: list[OpponentOption] = []
+    options_by_category = {
+        OpponentCategory.ALGORITHMS: algorithms,
+        OpponentCategory.AI: ai,
+    }
+    for opponent in OPPONENTS_BY_CONFIG.get(field.to_config(), []):
+        metadata = opponent.metadata()
+        options_by_category[metadata.category].append({
+            "interface_title": metadata.interface_title,
+            "value": metadata.value,
+        })
+    return {"algorithms": algorithms, "ai": ai}
+
+
+class MoveRequest(FieldConfigParams):
+    field_columns: FieldSize = 3
+    field_rows: FieldSize = 3
+    dice_sides: DiceSides = 6
+    dice: int
+    field1: str
+    field2: str
+
+
+class OpponentMoveRequest(MoveRequest):
+    model: int
+
+
+class PlayerMoveRequest(MoveRequest):
+    column: int
+
+
+def restore_game(move: MoveRequest, config: Config, *, start_player: int) -> Game:
+    if not 1 <= move.dice <= config.dice_sides:
+        raise HTTPException(status_code=422, detail=f"Dice roll must be between 1 and {config.dice_sides}")
+
+    try:
+        return Game.from_field_strs(move.field1, move.field2, start_player=start_player, config=config)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
 
 
 @app.get("/make_ai_move")
-async def make_ai_move(dice: int, field1: str, field2: str, model: str):
-    config = Config(field_columns=3, field_rows=3, dice_sides=6)
-    game = Game.from_field_strs(field1, field2, start_player=1, config=config)
+async def make_ai_move(move: Annotated[OpponentMoveRequest, Query()]):
+    config = move.to_config()
+    opponents = OPPONENTS_BY_CONFIG.get(config, [])
+    opponent_class = next(
+        (opponent for opponent in opponents if opponent.metadata().value == move.model),
+        None,
+    )
+    if opponent_class is None:
+        raise HTTPException(status_code=400, detail="Opponent is not available for this field configuration")
 
-    ai = get_moving_ai(model, game)
-    ai.move(dice)
+    game = restore_game(move, config, start_player=1)
+    opponent_class(game).move(move.dice)
 
     return {
         "fields": list(map(str, game.fields)),
@@ -46,18 +116,9 @@ async def make_ai_move(dice: int, field1: str, field2: str, model: str):
     }
 
 
-class MoveRequest(BaseModel):
-    dice: int
-    column: int
-    field1: str
-    field2: str
-
-
 @app.post("/make_move")
-async def make_ai_move(move: MoveRequest):
-    print(move)
-    config = Config(field_columns=3, field_rows=3, dice_sides=6)
-    game = Game.from_field_strs(move.field1, move.field2, start_player=2, config=config)
+async def make_move(move: PlayerMoveRequest):
+    game = restore_game(move, move.to_config(), start_player=2)
     available_moves = game.available_moves()
     if move.column not in available_moves:
         raise HTTPException(
