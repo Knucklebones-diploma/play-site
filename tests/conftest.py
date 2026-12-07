@@ -37,3 +37,30 @@ def npz_factory(tmp_path, model_factory):
         np.savez_compressed(path, metadata=np.asarray(json.dumps(model.metadata)), **model.weights)
         return path
     return write
+
+
+@pytest.fixture
+def v2_npz_factory(tmp_path):
+    def write(supported_configs=(Config(3, 3, 6),)):
+        hidden_size = 8
+        metadata = {
+            "format_version": 1,
+            "model_kind": "reinforce_v2",
+            "encoding": "masked_columns_v1",
+            "activation": "relu",
+            "weight_layout": "out_in",
+            "dtype": "float32",
+            "model_config": {"max_field_columns": 3, "max_field_rows": 3, "hidden_size": hidden_size},
+            "supported_configs": [asdict(config) for config in supported_configs],
+            "feature_count": 28,
+            "action_count": 3,
+        }
+        shapes = ((hidden_size, 28), (hidden_size, hidden_size), (hidden_size, 2 * hidden_size), (1, hidden_size))
+        arrays = {}
+        for layer, shape in enumerate(shapes):
+            arrays[f"weight_{layer}"] = np.zeros(shape, dtype=np.float32)
+            arrays[f"bias_{layer}"] = np.zeros(shape[0], dtype=np.float32)
+        path = tmp_path / "model-v2.npz"
+        np.savez_compressed(path, metadata=np.asarray(json.dumps(metadata)), **arrays)
+        return path
+    return write

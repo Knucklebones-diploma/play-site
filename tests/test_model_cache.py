@@ -4,7 +4,7 @@ from threading import Event
 from unittest.mock import Mock
 import weakref
 
-from knuclebones_ai_play import NumpyV1Model
+from knuclebones_ai_play import NumpyV1Model, NumpyV2Model
 from knuclebones_core import Config
 import pytest
 
@@ -84,20 +84,19 @@ def test_idle_timer_releases_model_without_requests_and_next_access_reloads(mode
     asyncio.run(run())
 
 
-def test_models_on_same_field_have_distinct_keys(model_factory):
-    other = OpponentId.RANDOM_MOVER
-
+def test_models_on_same_field_have_distinct_keys(npz_factory, v2_npz_factory):
     async def run():
-        paths = {KEY: Path("first.npz"), other: Path("second.npz")}
-        loader = Mock(side_effect=lambda _: model_factory())
-        cache = NpzModelCache(paths, loader=loader)
+        v2_key = OpponentId.REINFORCE_V2
+        cache = NpzModelCache({KEY: npz_factory(), v2_key: v2_npz_factory((CONFIG, RECTANGLE))})
         try:
             first = await cache.get(KEY, CONFIG)
-            second = await cache.get(other, CONFIG)
-            assert first is not second
+            second = await cache.get(v2_key, CONFIG)
+            assert isinstance(first, NumpyV1Model)
+            assert isinstance(second, NumpyV2Model)
+            assert not await cache.supports(KEY, RECTANGLE)
+            assert await cache.supports(v2_key, RECTANGLE)
             assert await cache.get(KEY, CONFIG) is first
-            assert await cache.get(other, CONFIG) is second
-            assert [call.args[0] for call in loader.call_args_list] == list(paths.values())
+            assert await cache.get(v2_key, RECTANGLE) is second
         finally:
             await cache.close()
 

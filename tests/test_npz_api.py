@@ -11,7 +11,7 @@ import weakref
 
 from aiocache import SimpleMemoryCache
 from fastapi.testclient import TestClient
-from knuclebones_ai_play import NumpyV1Model
+from knuclebones_ai_play import NumpyV1Model, NumpyV2Model
 from knuclebones_core import Config
 import numpy as np
 import pytest
@@ -31,19 +31,21 @@ def move_params(**kwargs):
 
 @pytest.fixture(autouse=True)
 def isolated_model_environment(monkeypatch):
-    for name in ("REINFORCE_V1_MODEL_PATH", "NPZ_MODEL_CACHE_TTL_SECONDS"):
+    for name in ("REINFORCE_V1_MODEL_PATH", "REINFORCE_V2_MODEL_PATH", "NPZ_MODEL_CACHE_TTL_SECONDS"):
         monkeypatch.delenv(name, raising=False)
 
 
-def test_v1_is_hidden_when_unconfigured_and_other_modes_work(monkeypatch):
+def test_npz_opponents_are_hidden_when_unconfigured_and_other_modes_work(monkeypatch):
     loader = Mock(side_effect=AssertionError("No archive should be read"))
     monkeypatch.setattr(NumpyV1Model, "from_npz", loader)
+    monkeypatch.setattr(NumpyV2Model, "from_npz", loader)
     with TestClient(main.app) as client:
         options = client.get("/get_field_opponents", params=CONFIG)
         assert options.status_code == 200
         assert [option["value"] for option in options.json()["algorithms"]] == [1, 2]
         assert [option["value"] for option in options.json()["ai"]] == [3]
         assert client.get("/make_ai_move", params=move_params()).status_code == 400
+        assert client.get("/make_ai_move", params=move_params(model=5)).status_code == 400
         for opponent in (1, 2, 3):
             assert client.get("/make_ai_move", params=move_params(model=opponent)).status_code == 200
     loader.assert_not_called()
@@ -96,8 +98,48 @@ def test_square_and_rectangular_d2_moves_share_one_load_and_keep_response_contra
         loader.assert_called_once_with(path)
 
 
-def test_only_v1_moves_refresh_idle_ttl(npz_factory, monkeypatch):
+def test_both_model_opponents_are_listed_and_play_on_supported_fields(npz_factory, v2_npz_factory, monkeypatch):
+    monkeypatch.setenv("REINFORCE_V1_MODEL_PATH", str(npz_factory(preferred_column=1)))
+    v2_path = v2_npz_factory((Config(**CONFIG), RECTANGLE))
+    monkeypatch.setenv("REINFORCE_V2_MODEL_PATH", str(v2_path))
+    loader = Mock(wraps=NumpyV2Model.from_npz)
+    monkeypatch.setattr(NumpyV2Model, "from_npz", loader)
+
+    with TestClient(main.app) as client:
+        options = client.get("/get_field_opponents", params=CONFIG).json()
+        assert options["ai"] == [
+            {"interface_title": "Random Mover", "value": 3},
+            {"interface_title": "REINFORCE V1", "value": 4},
+            {"interface_title": "REINFORCE V2", "value": 5},
+        ]
+        loader.assert_not_called()
+        v1_move = client.get("/make_ai_move", params=move_params())
+        assert v1_move.status_code == 200, v1_move.text
+        assert v1_move.json()["fields"] == ["***.6**.***", EMPTY]
+        loader.assert_not_called()
+
+        v2_move = client.get("/make_ai_move", params=move_params(model=5, field1="111.***.111"))
+        assert v2_move.status_code == 200, v2_move.text
+        assert v2_move.json() == {
+            "fields": ["111.6**.111", EMPTY],
+            "scores": [[9, 6, 9], [0, 0, 0]],
+            "available_moves": [0, 1, 2],
+            "winner": None,
+        }
+        rectangle = asdict(RECTANGLE)
+        options = client.get("/get_field_opponents", params=rectangle).json()
+        assert options == {"algorithms": [], "ai": [{"interface_title": "REINFORCE V2", "value": 5}]}
+        params = move_params(**rectangle, dice=2, field1="1**.111", field2="2**.***")
+        assert client.get("/make_ai_move", params=params).status_code == 400
+        v2_move = client.get("/make_ai_move", params={**params, "model": 5})
+        assert v2_move.status_code == 200, v2_move.text
+        assert v2_move.json()["fields"] == ["12*.111", "***.***"]
+        loader.assert_called_once_with(v2_path)
+
+
+def test_only_moves_using_each_model_refresh_its_idle_ttl(npz_factory, v2_npz_factory, monkeypatch):
     monkeypatch.setenv("REINFORCE_V1_MODEL_PATH", str(npz_factory()))
+    monkeypatch.setenv("REINFORCE_V2_MODEL_PATH", str(v2_npz_factory()))
     original_set = SimpleMemoryCache.set
     writes = []
 
@@ -106,16 +148,17 @@ def test_only_v1_moves_refresh_idle_ttl(npz_factory, monkeypatch):
         return await original_set(cache, key, model)
 
     monkeypatch.setattr(SimpleMemoryCache, "set", set_model)
-    key = OpponentId.REINFORCE_V1
+    v1, v2 = OpponentId.REINFORCE_V1, OpponentId.REINFORCE_V2
     with TestClient(main.app) as client:
         assert client.get("/make_ai_move", params=move_params()).status_code == 200
-        assert writes == [key]
+        assert client.get("/make_ai_move", params=move_params(model=5)).status_code == 200
+        assert writes == [v1, v2]
         assert client.get("/get_field_opponents", params=CONFIG).status_code == 200
         assert client.get("/make_ai_move", params=move_params(model=1)).status_code == 200
         assert client.get("/make_ai_move", params=move_params(field1="111.111.111")).status_code == 200
-        assert writes == [key]
+        assert writes == [v1, v2]
         assert client.get("/make_ai_move", params=move_params()).status_code == 200
-        assert writes == [key, key]
+        assert writes == [v1, v2, v1]
 
 
 def test_unregistered_field_and_invalid_requests_do_not_load_model(npz_factory, monkeypatch):
@@ -160,17 +203,37 @@ def test_unavailable_archives_return_503_without_breaking_other_opponents(tmp_pa
         assert client.get("/make_ai_move", params=move_params(model=1)).status_code == 200
 
 
-def test_valid_metadata_still_lists_v1_when_weights_fail_to_load(npz_factory, monkeypatch):
-    path = npz_factory()
+def test_v2_model_path_can_be_fixed_after_wrong_archive(tmp_path, npz_factory, v2_npz_factory, monkeypatch):
+    path = tmp_path / "v2.npz"
+    path.write_bytes(npz_factory().read_bytes())
+    monkeypatch.setenv("REINFORCE_V2_MODEL_PATH", str(path))
+    with TestClient(main.app) as client:
+        assert [item["value"] for item in client.get("/get_field_opponents", params=CONFIG).json()["ai"]] == [3]
+        wrong_archive = client.get("/make_ai_move", params=move_params(model=5))
+        assert wrong_archive.status_code == 503
+        assert wrong_archive.json()["detail"] == "REINFORCE V2 model could not be loaded"
+        path.write_bytes(v2_npz_factory().read_bytes())
+        assert [item["value"] for item in client.get("/get_field_opponents", params=CONFIG).json()["ai"]] == [3, 5]
+        assert client.get("/make_ai_move", params=move_params(model=5)).status_code == 200
+        params = move_params(**asdict(RECTANGLE), dice=2, field1="***.***", field2="***.***", model=5)
+        assert client.get("/make_ai_move", params=params).status_code == 400
+
+
+@pytest.mark.parametrize(("opponent", "factory"), [
+    (OpponentId.REINFORCE_V1, "npz_factory"),
+    (OpponentId.REINFORCE_V2, "v2_npz_factory"),
+])
+def test_valid_metadata_still_lists_model_when_weights_fail_to_load(opponent, factory, request, monkeypatch):
+    path = request.getfixturevalue(factory)()
     with np.load(path, allow_pickle=False) as archive:
         arrays = dict(archive)
     arrays["weight_0"] = np.zeros((1, 1), dtype=np.float32)
     np.savez_compressed(path, **arrays)
-    monkeypatch.setenv("REINFORCE_V1_MODEL_PATH", str(path))
+    monkeypatch.setenv(f"{opponent.name}_MODEL_PATH", str(path))
     with TestClient(main.app) as client:
         options = client.get("/get_field_opponents", params=CONFIG).json()
-        assert [option["value"] for option in options["ai"]] == [3, 4]
-        assert client.get("/make_ai_move", params=move_params()).status_code == 503
+        assert [option["value"] for option in options["ai"]] == [3, opponent]
+        assert client.get("/make_ai_move", params=move_params(model=int(opponent))).status_code == 503
 
 
 def test_parallel_first_http_moves_load_once_and_do_not_block_listing(npz_factory, monkeypatch):

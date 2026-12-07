@@ -17,12 +17,13 @@ class ModelSettings:
     def from_env(cls, environ: Mapping[str, str] | None = None) -> Self:
         environ = os.environ if environ is None else environ
         model_paths = {}
-        path = environ.get("REINFORCE_V1_MODEL_PATH", "").strip()
-        if path:
-            configured_path = Path(path).expanduser()
-            if not configured_path.is_absolute():
-                configured_path = Path(__file__).resolve().parent / configured_path
-            model_paths[OpponentId.REINFORCE_V1] = configured_path
+        for opponent in (OpponentId.REINFORCE_V1, OpponentId.REINFORCE_V2):
+            path = environ.get(f"{opponent.name}_MODEL_PATH", "").strip()
+            if path:
+                configured_path = Path(path).expanduser()
+                if not configured_path.is_absolute():
+                    configured_path = Path(__file__).resolve().parent / configured_path
+                model_paths[opponent] = configured_path
 
         ttl_key = "NPZ_MODEL_CACHE_TTL_SECONDS"
         try:

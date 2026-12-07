@@ -6,3 +6,4 @@ class OpponentId(IntEnum):
     RIGHT_MOVER = 2
     RANDOM_MOVER = 3
     REINFORCE_V1 = 4
+    REINFORCE_V2 = 5

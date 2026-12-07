@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from knuclebones_ai_play import BasePlayer, LeftPlayer, RandomPlayer, ReinforceV1Player, RightPlayer
+from knuclebones_ai_play import BasePlayer, LeftPlayer, RandomPlayer, ReinforceV1Player, ReinforceV2Player, RightPlayer
 from knuclebones_core import Config
 
 from opponent_ids import OpponentId
@@ -79,3 +79,17 @@ class ReinforceV1Opponent(ReinforceV1Player, WebOpponent):
     @classmethod
     async def is_available(cls, config: Config, model_cache: NpzModelCache) -> bool:
         return await model_cache.supports(OpponentId.REINFORCE_V1, config)
+
+
+class ReinforceV2Opponent(ReinforceV2Player, WebOpponent):
+    @classmethod
+    def metadata(cls) -> OpponentMetadata:
+        return OpponentMetadata(
+            interface_title="REINFORCE V2",
+            value=OpponentId.REINFORCE_V2,
+            category=OpponentCategory.AI,
+        )
+
+    @classmethod
+    async def is_available(cls, config: Config, model_cache: NpzModelCache) -> bool:
+        return await model_cache.supports(OpponentId.REINFORCE_V2, config)

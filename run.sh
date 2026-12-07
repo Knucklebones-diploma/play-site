@@ -2,11 +2,12 @@
 set -euo pipefail
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
-export REINFORCE_V1_MODEL_PATH="$PWD/models/v1.npz"
 
-if [[ ! -f "$REINFORCE_V1_MODEL_PATH" || ! -r "$REINFORCE_V1_MODEL_PATH" ]]; then
-    printf 'Cannot read V1 model: %s\n' "$REINFORCE_V1_MODEL_PATH" >&2
-    exit 1
+if [[ ! ${REINFORCE_V1_MODEL_PATH+x} && -f models/v1.npz && -r models/v1.npz ]]; then
+    export REINFORCE_V1_MODEL_PATH="models/v1.npz"
+fi
+if [[ ! ${REINFORCE_V2_MODEL_PATH+x} && -f models/v2.npz && -r models/v2.npz ]]; then
+    export REINFORCE_V2_MODEL_PATH="models/v2.npz"
 fi
 
 if [[ ! -x .venv/bin/python ]]; then

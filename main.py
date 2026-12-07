@@ -130,7 +130,7 @@ async def make_ai_move(move: Annotated[OpponentMoveRequest, Query()], request: R
     except UnsupportedModelConfigError as error:
         raise HTTPException(status_code=400, detail="Opponent is not available for this field configuration") from error
     except ModelUnavailableError as error:
-        logger.exception("REINFORCE V1 move failed")
+        logger.exception("Move failed for opponent ID %s", move.model)
         raise HTTPException(status_code=503, detail=str(error)) from error
 
     return {

@@ -17,11 +17,22 @@ def test_default_settings_disable_model_and_supply_ttl():
 
 def test_paths_are_relative_to_server_not_current_directory(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    settings = ModelSettings.from_env({"REINFORCE_V1_MODEL_PATH": "models/v1.npz"})
+    settings = ModelSettings.from_env({
+        "REINFORCE_V1_MODEL_PATH": "models/v1.npz",
+        "REINFORCE_V2_MODEL_PATH": "models/v2.npz",
+    })
+    server_root = Path(__file__).resolve().parents[1]
     assert settings.model_paths == {
-        MODEL_KEY: Path(__file__).resolve().parents[1] / "models/v1.npz",
+        MODEL_KEY: server_root / "models/v1.npz",
+        OpponentId.REINFORCE_V2: server_root / "models/v2.npz",
     }
     assert ModelSettings.from_env({"REINFORCE_V1_MODEL_PATH": "   "}).model_paths == {}
+
+
+def test_v2_path_can_be_set_without_v1(tmp_path):
+    path = tmp_path / "v2.npz"
+    settings = ModelSettings.from_env({"REINFORCE_V2_MODEL_PATH": str(path)})
+    assert settings.model_paths == {OpponentId.REINFORCE_V2: path}
 
 
 def test_settings_can_override_path_and_ttl(tmp_path):
