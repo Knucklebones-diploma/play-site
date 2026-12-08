@@ -37,7 +37,9 @@ def move_params(**kwargs):
 
 @pytest.fixture(autouse=True)
 def isolated_model_environment(monkeypatch):
-    for name in ("REINFORCE_V1_MODEL_PATH", "REINFORCE_V2_MODEL_PATH", "NPZ_MODEL_CACHE_TTL_SECONDS"):
+    for name in (
+        "REINFORCE_V1_MODEL_PATH", "REINFORCE_V2_MODEL_PATH", "NPZ_MODEL_CACHE_TTL_SECONDS", "OPTIMAL_VALUES_PATH",
+    ):
         monkeypatch.delenv(name, raising=False)
 
 
@@ -55,6 +57,7 @@ def test_npz_opponents_are_hidden_when_unconfigured_and_other_modes_work(monkeyp
                 {"interface_title": "Крайний левый столбец", "value": 1},
                 {"interface_title": "Крайний правый столбец", "value": 2},
                 {"interface_title": "Случайный ход", "value": 3},
+                {"interface_title": "Жадный алгоритм", "value": 6},
             ],
             "ai": [],
         }
@@ -86,9 +89,9 @@ def test_all_opponents_are_available_on_every_web_config(config, npz_factory, v2
     with TestClient(main.app) as client:
         options = client.get("/get_field_opponents", params=field)
         assert options.status_code == 200, options.text
-        assert [option["value"] for option in options.json()["algorithms"]] == [1, 2, 3]
+        assert [option["value"] for option in options.json()["algorithms"]] == [1, 2, 3, 6]
         assert [option["value"] for option in options.json()["ai"]] == [4, 5]
-        for opponent in OpponentId:
+        for opponent in (option["value"] for group in options.json().values() for option in group):
             response = client.get(
                 "/make_ai_move",
                 params=move_params(**field, dice=dice, field1=empty_field, field2=empty_field, model=opponent),

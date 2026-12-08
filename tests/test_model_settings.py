@@ -13,6 +13,7 @@ def test_default_settings_disable_model_and_supply_ttl():
     settings = ModelSettings.from_env({})
     assert settings.model_paths == {}
     assert settings.ttl_seconds == 300
+    assert settings.optimal_values_path is None
 
 
 def test_paths_are_relative_to_server_not_current_directory(tmp_path, monkeypatch):
@@ -20,12 +21,14 @@ def test_paths_are_relative_to_server_not_current_directory(tmp_path, monkeypatc
     settings = ModelSettings.from_env({
         "REINFORCE_V1_MODEL_PATH": "models/v1.npz",
         "REINFORCE_V2_MODEL_PATH": "models/v2.npz",
+        "OPTIMAL_VALUES_PATH": "models/graph.values.bin",
     })
     server_root = Path(__file__).resolve().parents[1]
     assert settings.model_paths == {
         MODEL_KEY: server_root / "models/v1.npz",
         OpponentId.REINFORCE_V2: server_root / "models/v2.npz",
     }
+    assert settings.optimal_values_path == server_root / "models/graph.values.bin"
     assert ModelSettings.from_env({"REINFORCE_V1_MODEL_PATH": "   "}).model_paths == {}
 
 

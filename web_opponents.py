@@ -9,6 +9,7 @@ from knuclebones_ai_play import (
     BasePlayer,
     GreedyPlayer,
     LeftPlayer,
+    OptimalPlayer,
     RandomPlayer,
     ReinforceV1Player,
     ReinforceV2Player,
@@ -20,6 +21,7 @@ from opponent_ids import OpponentId
 
 if TYPE_CHECKING:
     from model_cache import NpzModelCache
+    from optimal_values_store import OptimalValuesStore
 
 
 class OpponentCategory(StrEnum):
@@ -41,7 +43,9 @@ class WebOpponent(BasePlayer):
         raise NotImplementedError
 
     @classmethod
-    async def is_available(cls, config: Config, model_cache: NpzModelCache) -> bool:
+    async def is_available(
+        cls, config: Config, model_cache: NpzModelCache, *, optimal_values: OptimalValuesStore | None = None,
+    ) -> bool:
         return True
 
 
@@ -95,7 +99,9 @@ class ReinforceV1Opponent(ReinforceV1Player, WebOpponent):
         )
 
     @classmethod
-    async def is_available(cls, config: Config, model_cache: NpzModelCache) -> bool:
+    async def is_available(
+        cls, config: Config, model_cache: NpzModelCache, *, optimal_values: OptimalValuesStore | None = None,
+    ) -> bool:
         return await model_cache.supports(OpponentId.REINFORCE_V1, config)
 
 
@@ -109,5 +115,23 @@ class ReinforceV2Opponent(ReinforceV2Player, WebOpponent):
         )
 
     @classmethod
-    async def is_available(cls, config: Config, model_cache: NpzModelCache) -> bool:
+    async def is_available(
+        cls, config: Config, model_cache: NpzModelCache, *, optimal_values: OptimalValuesStore | None = None,
+    ) -> bool:
         return await model_cache.supports(OpponentId.REINFORCE_V2, config)
+
+
+class OptimalOpponent(OptimalPlayer, WebOpponent):
+    @classmethod
+    def metadata(cls) -> OpponentMetadata:
+        return OpponentMetadata(
+            interface_title='Оптимальный игрок',
+            value=OpponentId.OPTIMAL,
+            category=OpponentCategory.ALGORITHMS,
+        )
+
+    @classmethod
+    async def is_available(
+        cls, config: Config, model_cache: NpzModelCache, *, optimal_values: OptimalValuesStore | None = None,
+    ) -> bool:
+        return optimal_values is not None and await optimal_values.supports(config)

@@ -8,3 +8,4 @@ class OpponentId(IntEnum):
     REINFORCE_V1 = 4
     REINFORCE_V2 = 5
     GREEDY_MOVER = 6
+    OPTIMAL = 7

@@ -1,16 +1,20 @@
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 import logging
 from typing import Annotated
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
+from knuclebones_ai_play import UnreachablePositionError
 from knuclebones_core import Config, Game
+from knuclebones_utils import InvalidPositionValuesError
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 from typing_extensions import TypedDict
 
 from model_cache import ModelUnavailableError, NpzModelCache, UnsupportedModelConfigError
 from model_settings import ModelSettings
 from opponent_registry import make_opponent_move, opponents_for_config
+from optimal_values_store import OptimalValuesStore
 from web_opponents import OpponentCategory
 
 logger = logging.getLogger(__name__)
@@ -20,12 +24,17 @@ logger = logging.getLogger(__name__)
 async def lifespan(app: FastAPI):
     settings = ModelSettings.from_env()
     model_cache = NpzModelCache(settings.model_paths, ttl=settings.ttl_seconds)
-    app.state.model_cache = model_cache
-    try:
-        yield
-    finally:
-        await model_cache.close()
-        del app.state.model_cache
+    async with AsyncExitStack() as cleanup:
+        cleanup.push_async_callback(model_cache.close)
+        optimal_values = await run_in_threadpool(OptimalValuesStore, settings.optimal_values_path)
+        cleanup.push_async_callback(run_in_threadpool, optimal_values.close)
+        app.state.model_cache = model_cache
+        app.state.optimal_values = optimal_values
+        try:
+            yield
+        finally:
+            del app.state.model_cache
+            del app.state.optimal_values
 
 
 app = FastAPI(lifespan=lifespan)
@@ -75,9 +84,11 @@ async def get_field_opponents(field: Annotated[FieldConfigParams, Query()], requ
         OpponentCategory.AI: ai,
     }
     config = field.to_config()
+    model_cache = request.app.state.model_cache
+    optimal_values = request.app.state.optimal_values
     for opponent in opponents_for_config(config):
         try:
-            if not await opponent.is_available(config, request.app.state.model_cache):
+            if not await opponent.is_available(config, model_cache, optimal_values=optimal_values):
                 continue
         except ModelUnavailableError:
             continue
@@ -122,13 +133,21 @@ async def make_ai_move(move: Annotated[OpponentMoveRequest, Query()], request: R
     opponent_class = next((opponent for opponent in opponents_for_config(config)
                            if opponent.metadata().value == move.model), None)
     model_cache = request.app.state.model_cache
+    optimal_values = request.app.state.optimal_values
     try:
-        if opponent_class is None or not await opponent_class.is_available(config, model_cache):
+        if opponent_class is None or not await opponent_class.is_available(
+            config, model_cache, optimal_values=optimal_values,
+        ):
             raise UnsupportedModelConfigError
         game = restore_game(move, config, start_player=1)
-        await make_opponent_move(opponent_class, game, move.dice, model_cache)
+        await make_opponent_move(opponent_class, game, move.dice, model_cache, optimal_values=optimal_values)
     except UnsupportedModelConfigError as error:
         raise HTTPException(status_code=400, detail="Opponent is not available for this field configuration") from error
+    except UnreachablePositionError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    except InvalidPositionValuesError as error:
+        logger.exception("Move failed for opponent ID %s", move.model)
+        raise HTTPException(status_code=503, detail="Optimal position values could not be loaded") from error
     except ModelUnavailableError as error:
         logger.exception("Move failed for opponent ID %s", move.model)
         raise HTTPException(status_code=503, detail=str(error)) from error
