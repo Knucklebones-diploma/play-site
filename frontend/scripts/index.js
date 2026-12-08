@@ -7,18 +7,14 @@ const opponentLists = {
     ai: document.querySelector('#ai-opponents'),
 };
 
-let selectedSize = { rows: 3, cols: 3 };
+const selectableCell = '.cell:not(:disabled)';
+let selectedSize;
 let opponentRequest;
 
-const getCellSize = (event) => {
-    const cell = event.target.closest('.cell');
-    if (!cell) return null;
-
-    const rows = Number(cell.dataset.row);
-    const cols = Number(cell.dataset.col);
-
-    return rows === 1 && cols === 1 ? null : { rows, cols };
-};
+const getCellSize = (cell) => ({
+    rows: Number(cell.dataset.row),
+    cols: Number(cell.dataset.col),
+});
 
 const highlightSize = ({ rows, cols }) => {
     grid.querySelectorAll('.cell').forEach((item) => {
@@ -27,6 +23,14 @@ const highlightSize = ({ rows, cols }) => {
 
         item.classList.toggle('active', row <= rows && col <= cols);
     });
+};
+
+const selectField = (cell) => {
+    grid.querySelector('[aria-pressed="true"]').setAttribute('aria-pressed', 'false');
+    cell.setAttribute('aria-pressed', 'true');
+    selectedSize = getCellSize(cell);
+    highlightSize(selectedSize);
+    gridSize.textContent = `${selectedSize.rows} × ${selectedSize.cols}`;
 };
 
 const loadOpponents = async () => {
@@ -77,24 +81,34 @@ const loadOpponents = async () => {
 };
 
 grid.addEventListener('pointerover', (event) => {
-    if (event.pointerType === 'mouse') highlightSize(getCellSize(event) ?? selectedSize);
+    if (event.pointerType !== 'mouse') return;
+
+    const cell = event.target.closest(selectableCell);
+    highlightSize(cell ? getCellSize(cell) : selectedSize);
 });
 
 grid.addEventListener('pointerleave', () => highlightSize(selectedSize));
 
 grid.addEventListener('click', (event) => {
-    const size = getCellSize(event);
-    if (!size) return;
+    const cell = event.target.closest(selectableCell);
+    if (!cell) return;
 
-    grid.querySelector('[aria-pressed="true"]').setAttribute('aria-pressed', 'false');
-    event.target.closest('.cell').setAttribute('aria-pressed', 'true');
-    selectedSize = size;
-    highlightSize(selectedSize);
-    gridSize.textContent = `${size.rows} × ${size.cols}`;
+    selectField(cell);
     loadOpponents();
 });
 
 dice.addEventListener('change', loadOpponents);
 
-highlightSize(selectedSize);
+const setupParams = new URLSearchParams(window.location.search);
+const initialRows = setupParams.get('rows');
+const initialColumns = setupParams.get('columns');
+const initialCell = Array.from(grid.querySelectorAll(selectableCell)).find(
+    (cell) => cell.dataset.row === initialRows && cell.dataset.col === initialColumns,
+) ?? grid.querySelector('[aria-pressed="true"]');
+selectField(initialCell);
+
+const initialDice = setupParams.get('diceDimensions');
+const diceOption = Array.from(dice.options).find((option) => option.value === initialDice);
+dice.value = (diceOption ?? dice.querySelector('[selected]')).value;
+
 loadOpponents();

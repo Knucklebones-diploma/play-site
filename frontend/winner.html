@@ -13,6 +13,7 @@
         <div class="dice result-dice" data-value="5" aria-hidden="true"></div>
         <p class="eyebrow" lang="en">Knucklebones</p>
         <h1 id="result-title">Итог партии</h1>
+        <p class="result-opponent" id="result-opponent" hidden></p>
         <dl class="result-score" id="result-score" hidden>
             <div>
                 <dt>Вы</dt>
@@ -23,7 +24,7 @@
                 <dd id="opponent-score"></dd>
             </div>
         </dl>
-        <a class="action" href="index.html">Новая игра</a>
+        <a class="action" id="new-game" href="index.html">Новая игра</a>
     </section>
 </main>
 <script>
@@ -34,6 +35,21 @@
         ['Draw', 'Ничья'],
     ]);
     document.getElementById('result-title').textContent = resultTitles.get(resultParams.get('won')) ?? 'Итог партии';
+
+    const opponentTitle = resultParams.get('opponentTitle')?.trim();
+    if (opponentTitle) {
+        const resultOpponent = document.getElementById('result-opponent');
+        resultOpponent.textContent = `Соперник: ${opponentTitle}`;
+        resultOpponent.hidden = false;
+    }
+
+    const setupParams = new URLSearchParams();
+    for (const key of ['rows', 'columns', 'diceDimensions']) {
+        const value = resultParams.get(key);
+        if (value !== null) setupParams.set(key, value);
+    }
+    const setupQuery = setupParams.toString();
+    if (setupQuery) document.getElementById('new-game').href = `index.html?${setupQuery}`;
 
     const readScore = (key) => {
         const value = resultParams.get(key);

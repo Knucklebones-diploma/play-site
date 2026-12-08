@@ -6,6 +6,7 @@ const config = {
     dice_sides: Number(params.get('diceDimensions') ?? 6),
 };
 const model = Number(params.get('model'));
+let opponentName = '';
 
 const roll_dice = () => Math.floor(Math.random() * config.dice_sides) + 1
 
@@ -135,7 +136,11 @@ const displayWinner = ({ winner, scores }) => {
     const resultParams = new URLSearchParams({
         won: winner,
         playerScore: String(playerScore),
-        opponentScore: String(opponentScore)
+        opponentScore: String(opponentScore),
+        rows: config.field_rows,
+        columns: config.field_columns,
+        diceDimensions: config.dice_sides,
+        opponentTitle: opponentName
     })
     window.location.href = `winner.html?${resultParams}`
 }
@@ -257,7 +262,7 @@ const main = async () => {
             return
         }
 
-        const opponentName = opponent.interface_title?.trim() || params.get('opponentTitle')?.trim() || ''
+        opponentName = opponent.interface_title?.trim() || params.get('opponentTitle')?.trim() || ''
         document.getElementById('opponent-name').textContent = opponentName
 
         const myField = document.querySelector('.my_field')
