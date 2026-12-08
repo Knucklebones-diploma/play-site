@@ -4,6 +4,7 @@ from starlette.concurrency import run_in_threadpool
 
 from model_cache import NpzModelCache
 from web_opponents import (
+    GreedyOpponent,
     LeftOpponent,
     RandomOpponent,
     ReinforceV1Opponent,
@@ -13,7 +14,7 @@ from web_opponents import (
 )
 
 
-ALGORITHM_OPPONENTS = (LeftOpponent, RightOpponent, RandomOpponent)
+ALGORITHM_OPPONENTS = (LeftOpponent, RightOpponent, RandomOpponent, GreedyOpponent)
 
 
 def opponents_for_config(config: Config) -> list[type[WebOpponent]]:

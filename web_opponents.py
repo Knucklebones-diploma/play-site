@@ -5,7 +5,15 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from knuclebones_ai_play import BasePlayer, LeftPlayer, RandomPlayer, ReinforceV1Player, ReinforceV2Player, RightPlayer
+from knuclebones_ai_play import (
+    BasePlayer,
+    GreedyPlayer,
+    LeftPlayer,
+    RandomPlayer,
+    ReinforceV1Player,
+    ReinforceV2Player,
+    RightPlayer,
+)
 from knuclebones_core import Config
 
 from opponent_ids import OpponentId
@@ -63,6 +71,16 @@ class RandomOpponent(RandomPlayer, WebOpponent):
         return OpponentMetadata(
             interface_title='Случайный ход',
             value=OpponentId.RANDOM_MOVER,
+            category=OpponentCategory.ALGORITHMS,
+        )
+
+
+class GreedyOpponent(GreedyPlayer, WebOpponent):
+    @classmethod
+    def metadata(cls) -> OpponentMetadata:
+        return OpponentMetadata(
+            interface_title='Жадный алгоритм',
+            value=OpponentId.GREEDY_MOVER,
             category=OpponentCategory.ALGORITHMS,
         )
 
