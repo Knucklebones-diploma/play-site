@@ -11,7 +11,7 @@ const apiRetryStatus = document.getElementById('api-retry-status');
 let retryingRequests = 0;
 
 const updateApiRetryIndicator = () => {
-    const isHidden = retryingRequests === 0 && false;
+    const isHidden = retryingRequests === 0;
     if (apiRetryOverlay.hidden === isHidden) return;
     apiRetryOverlay.hidden = isHidden;
     apiRetryStatus.textContent = isHidden ? '' : 'Повтор запроса…';
