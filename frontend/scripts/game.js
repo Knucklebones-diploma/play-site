@@ -30,9 +30,9 @@ const removeDiceRoll = (player_move) => displayDiceRoll(player_move, undefined)
 let playerMove = 0
 
 const requestMoveWithRetry = async (sendRequest) => {
-    const maxRetries = 3
+    const maxRetries = 5
     const options = {
-        timeout: 10_000,
+        timeout: 1000,
         transitional: { clarifyTimeoutError: true }
     }
 
