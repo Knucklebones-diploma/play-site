@@ -42,8 +42,13 @@ def test_npz_opponents_are_hidden_when_unconfigured_and_other_modes_work(monkeyp
     with TestClient(main.app) as client:
         options = client.get("/get_field_opponents", params=CONFIG)
         assert options.status_code == 200
-        assert [option["value"] for option in options.json()["algorithms"]] == [1, 2]
-        assert [option["value"] for option in options.json()["ai"]] == [3]
+        assert options.json() == {
+            "algorithms": [
+                {"interface_title": "Крайний левый столбец", "value": 1},
+                {"interface_title": "Крайний правый столбец", "value": 2},
+            ],
+            "ai": [{"interface_title": "Случайный ход", "value": 3}],
+        }
         assert client.get("/make_ai_move", params=move_params()).status_code == 400
         assert client.get("/make_ai_move", params=move_params(model=5)).status_code == 400
         for opponent in (1, 2, 3):
@@ -86,7 +91,7 @@ def test_square_and_rectangular_d2_moves_share_one_load_and_keep_response_contra
             }
         field = asdict(RECTANGLE)
         options = client.get("/get_field_opponents", params=field).json()
-        assert options == {"algorithms": [], "ai": [{"interface_title": "REINFORCE V1", "value": 4}]}
+        assert options == {"algorithms": [], "ai": [{"interface_title": "Нейросеть, версия 1", "value": 4}]}
         response = client.get("/make_ai_move", params=move_params(**field, dice=2, field1="1**.111", field2="2**.***"))
         assert response.status_code == 200, response.text
         assert response.json() == {
@@ -108,9 +113,9 @@ def test_both_model_opponents_are_listed_and_play_on_supported_fields(npz_factor
     with TestClient(main.app) as client:
         options = client.get("/get_field_opponents", params=CONFIG).json()
         assert options["ai"] == [
-            {"interface_title": "Random Mover", "value": 3},
-            {"interface_title": "REINFORCE V1", "value": 4},
-            {"interface_title": "REINFORCE V2", "value": 5},
+            {"interface_title": "Случайный ход", "value": 3},
+            {"interface_title": "Нейросеть, версия 1", "value": 4},
+            {"interface_title": "Нейросеть, версия 2", "value": 5},
         ]
         loader.assert_not_called()
         v1_move = client.get("/make_ai_move", params=move_params())
@@ -128,7 +133,7 @@ def test_both_model_opponents_are_listed_and_play_on_supported_fields(npz_factor
         }
         rectangle = asdict(RECTANGLE)
         options = client.get("/get_field_opponents", params=rectangle).json()
-        assert options == {"algorithms": [], "ai": [{"interface_title": "REINFORCE V2", "value": 5}]}
+        assert options == {"algorithms": [], "ai": [{"interface_title": "Нейросеть, версия 2", "value": 5}]}
         params = move_params(**rectangle, dice=2, field1="1**.111", field2="2**.***")
         assert client.get("/make_ai_move", params=params).status_code == 400
         v2_move = client.get("/make_ai_move", params={**params, "model": 5})

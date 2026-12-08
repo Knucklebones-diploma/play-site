@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ru">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Game result | Knucklebones</title>
+    <title>Итог партии | Knucklebones</title>
     <link rel="stylesheet" href="styles/global.css">
     <link rel="stylesheet" href="styles/game/dice.css">
 </head>
@@ -11,29 +11,29 @@
 <main class="page-shell page-shell--centered">
     <section class="panel result-card" aria-labelledby="result-title">
         <div class="dice result-dice" data-value="5" aria-hidden="true"></div>
-        <p class="eyebrow">Knucklebones</p>
-        <h1 id="result-title">Game result</h1>
+        <p class="eyebrow" lang="en">Knucklebones</p>
+        <h1 id="result-title">Итог партии</h1>
         <dl class="result-score" id="result-score" hidden>
             <div>
-                <dt>You</dt>
+                <dt>Вы</dt>
                 <dd id="player-score"></dd>
             </div>
             <div>
-                <dt>Opponent</dt>
+                <dt>Соперник</dt>
                 <dd id="opponent-score"></dd>
             </div>
         </dl>
-        <a class="action" href="index.html">New game</a>
+        <a class="action" href="index.html">Новая игра</a>
     </section>
 </main>
 <script>
     const resultParams = new URLSearchParams(window.location.search);
     const resultTitles = new Map([
-        ['FirstPlayer', 'Opponent wins'],
-        ['SecondPlayer', 'You win!'],
-        ['Draw', 'Draw'],
+        ['FirstPlayer', 'Соперник выиграл'],
+        ['SecondPlayer', 'Вы выиграли!'],
+        ['Draw', 'Ничья'],
     ]);
-    document.getElementById('result-title').textContent = resultTitles.get(resultParams.get('won')) ?? 'Game result';
+    document.getElementById('result-title').textContent = resultTitles.get(resultParams.get('won')) ?? 'Итог партии';
 
     const readScore = (key) => {
         const value = resultParams.get(key);

@@ -16,7 +16,7 @@ const displayDiceRoll = (player_move, dice_result) => {
 
     if (dice_result) {
         block.setAttribute('data-value', dice_result)
-        block.setAttribute('aria-label', `Roll: ${dice_result}`)
+        block.setAttribute('aria-label', `Бросок: ${dice_result}`)
     } else {
         block.removeAttribute('data-value')
         block.removeAttribute('aria-label')
@@ -84,7 +84,7 @@ const getClickedColumn = (event, myField) => {
 
 const changeHeaderMoveText = (playerMove) => {
     const header = document.querySelector('.header')
-    header.textContent = playerMove === 0 ? "Opponent's turn" : "Your turn"
+    header.textContent = playerMove === 0 ? 'Ход соперника' : 'Ваш ход'
 }
 
 const getScoreTotals = (scores) => scores.map((columns) => columns.reduce((total, score) => total + score, 0))
@@ -200,7 +200,7 @@ const renderField = (field, scoreBelow = false) => {
             const button = document.createElement('button')
             button.type = 'button'
             button.className = column.className
-            button.setAttribute('aria-label', `Column ${col + 1}`)
+            button.setAttribute('aria-label', `Столбец ${col + 1}`)
             button.setAttribute('aria-disabled', 'true')
             column.replaceWith(button)
             column = button
@@ -217,15 +217,18 @@ const renderField = (field, scoreBelow = false) => {
 
 const main = async () => {
     const header = document.querySelector('.header')
-    header.textContent = 'Loading game...'
+    header.textContent = 'Загрузка игры…'
 
     try {
         const { data: opponents } = await axios.get('/get_field_opponents', { params: config })
-        const isAvailable = [...opponents.algorithms, ...opponents.ai].some(opponent => opponent.value === model)
-        if (!isAvailable) {
-            header.textContent = 'This opponent is unavailable for the selected field.'
+        const opponent = [...opponents.algorithms, ...opponents.ai].find(option => option.value === model)
+        if (!opponent) {
+            header.textContent = 'Этот соперник недоступен для выбранного поля.'
             return
         }
+
+        const opponentName = opponent.interface_title?.trim() || params.get('opponentTitle')?.trim() || ''
+        document.getElementById('opponent-name').textContent = opponentName
 
         const myField = document.querySelector('.my_field')
         renderField(myField)
@@ -237,7 +240,7 @@ const main = async () => {
         const emptyField = Array(config.field_columns).fill(emptyColumn).join('.')
         await handleTwoPlayersMove(emptyField, emptyField)
     } catch {
-        header.textContent = 'Could not start the game.'
+        header.textContent = 'Не удалось начать игру.'
     }
 }
 

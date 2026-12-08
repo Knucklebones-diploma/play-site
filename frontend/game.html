@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ru">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Knucklebones</title>
+    <title>Партия | Knucklebones</title>
     <link rel="stylesheet" href="styles/global.css">
     <link rel="stylesheet" href="styles/game/game.css">
     <link rel="stylesheet" href="styles/game/dice.css">
@@ -12,40 +12,43 @@
 <div class="page-shell game-shell">
     <header class="turn-header">
         <div role="status">
-            <h1 class="header">Loading game...</h1>
+            <h1 class="header">Загрузка игры…</h1>
         </div>
     </header>
     <main class="fields">
-        <section class="panel field_interface opponent_field_interface" aria-labelledby="opponent-title">
+        <section class="panel field_interface opponent_field_interface" aria-labelledby="opponent-title opponent-name">
             <div class="field_header">
-                <h2 id="opponent-title">Opponent</h2>
+                <div class="opponent-heading">
+                    <h2 id="opponent-title">Соперник</h2>
+                    <p class="opponent-name" id="opponent-name"></p>
+                </div>
                 <div class="field_details">
                     <div class="roll_result">
                         <div class="rolled_dice opponent dice" role="img"></div>
                     </div>
-                    <p class="sum_result">Total <span class="sum_result_text">0</span></p>
+                    <p class="sum_result">Счёт <span class="sum_result_text">0</span></p>
                 </div>
             </div>
             <div class="game_field opponent_field"></div>
         </section>
 
-        <p class="versus" aria-hidden="true">vs</p>
+        <p class="versus" aria-hidden="true">против</p>
 
         <section class="panel field_interface my_field_interface" aria-labelledby="player-title">
             <div class="field_header">
-                <h2 id="player-title">Your field</h2>
+                <h2 id="player-title">Ваше поле</h2>
                 <div class="field_details">
                     <div class="roll_result">
                         <div class="rolled_dice my dice" role="img"></div>
                     </div>
-                    <p class="sum_result">Total <span class="sum_result_text">0</span></p>
+                    <p class="sum_result">Счёт <span class="sum_result_text">0</span></p>
                 </div>
             </div>
             <div class="game_field my_field"></div>
         </section>
     </main>
     <footer class="game-footer">
-        <a class="action action--secondary" href="index.html">New game</a>
+        <a class="action action--secondary" href="index.html">Новая игра</a>
     </footer>
 </div>
 <template id="field-column">

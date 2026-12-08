@@ -43,7 +43,7 @@ const loadOpponents = async () => {
     };
 
     for (const list of Object.values(opponentLists)) list.replaceChildren();
-    opponentStatus.textContent = 'Loading opponents...';
+    opponentStatus.textContent = 'Загрузка соперников…';
 
     try {
         const { data: opponents } = await axios.get('/get_field_opponents', { params, signal });
@@ -56,6 +56,7 @@ const loadOpponents = async () => {
                     columns: cols,
                     diceDimensions: diceSides,
                     model: opponent.value,
+                    opponentTitle: opponent.interface_title,
                 });
                 const link = document.createElement('a');
                 link.href = `game.html?${gameParams}`;
@@ -69,9 +70,9 @@ const loadOpponents = async () => {
 
         opponentStatus.textContent = opponents.algorithms.length || opponents.ai.length
             ? ''
-            : 'No opponents available for this field.';
+            : 'Для этого поля нет доступных соперников.';
     } catch {
-        if (!signal.aborted) opponentStatus.textContent = 'Could not load opponents.';
+        if (!signal.aborted) opponentStatus.textContent = 'Не удалось загрузить соперников.';
     }
 };
 

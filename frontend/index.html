@@ -1,24 +1,23 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ru">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Knucklebones</title>
+    <title>Начать игру | Knucklebones</title>
     <link rel="stylesheet" href="styles/global.css">
     <link rel="stylesheet" href="styles/index/grid.css">
 </head>
 <body>
 <div class="page-shell">
     <header class="page-heading">
-        <p class="eyebrow">Knucklebones</p>
-        <h1>Start game</h1>
+        <p class="eyebrow" lang="en">Knucklebones</p>
+        <h1>Начать игру</h1>
     </header>
     <main class="setup">
-        <section class="panel settings" aria-label="Game settings">
+        <section class="panel settings" aria-label="Настройки игры">
             <div class="settings-row">
-                <label for="dice">Dice sides</label>
+                <label for="dice">Грани кубика</label>
                 <select name="dice_sides" id="dice">
-                    <option value="1">1</option>
                     <option value="2">2</option>
                     <option value="3">3</option>
                     <option value="4">4</option>
@@ -27,30 +26,30 @@
                 </select>
             </div>
             <div class="grid_picker">
-                <p id="field-size-label">Field size</p>
+                <p id="field-size-label">Размер поля</p>
                 <div class="grid" role="group" aria-labelledby="field-size-label">
-                    <button type="button" class="cell" data-row="1" data-col="1" aria-label="1 by 1" disabled></button>
-                    <button type="button" class="cell" data-row="1" data-col="2" aria-label="1 by 2" aria-pressed="false"></button>
-                    <button type="button" class="cell" data-row="1" data-col="3" aria-label="1 by 3" aria-pressed="false"></button>
+                    <button type="button" class="cell" data-row="1" data-col="1" aria-label="Поле 1 на 1" disabled></button>
+                    <button type="button" class="cell" data-row="1" data-col="2" aria-label="Поле 1 на 2" aria-pressed="false"></button>
+                    <button type="button" class="cell" data-row="1" data-col="3" aria-label="Поле 1 на 3" aria-pressed="false"></button>
 
-                    <button type="button" class="cell" data-row="2" data-col="1" aria-label="2 by 1" aria-pressed="false"></button>
-                    <button type="button" class="cell" data-row="2" data-col="2" aria-label="2 by 2" aria-pressed="false"></button>
-                    <button type="button" class="cell" data-row="2" data-col="3" aria-label="2 by 3" aria-pressed="false"></button>
+                    <button type="button" class="cell" data-row="2" data-col="1" aria-label="Поле 2 на 1" aria-pressed="false"></button>
+                    <button type="button" class="cell" data-row="2" data-col="2" aria-label="Поле 2 на 2" aria-pressed="false"></button>
+                    <button type="button" class="cell" data-row="2" data-col="3" aria-label="Поле 2 на 3" aria-pressed="false"></button>
 
-                    <button type="button" class="cell" data-row="3" data-col="1" aria-label="3 by 1" aria-pressed="false"></button>
-                    <button type="button" class="cell" data-row="3" data-col="2" aria-label="3 by 2" aria-pressed="false"></button>
-                    <button type="button" class="cell" data-row="3" data-col="3" aria-label="3 by 3" aria-pressed="true"></button>
+                    <button type="button" class="cell" data-row="3" data-col="1" aria-label="Поле 3 на 1" aria-pressed="false"></button>
+                    <button type="button" class="cell" data-row="3" data-col="2" aria-label="Поле 3 на 2" aria-pressed="false"></button>
+                    <button type="button" class="cell" data-row="3" data-col="3" aria-label="Поле 3 на 3" aria-pressed="true"></button>
                 </div>
                 <p class="grid_size">3 × 3</p>
             </div>
         </section>
         <p class="opponent_status" role="status"></p>
         <section class="panel opponent-group">
-            <h2>Algorithms</h2>
+            <h2>Алгоритмы</h2>
             <ul id="algorithm-opponents"></ul>
         </section>
         <section class="panel opponent-group">
-            <h2>Neural networks</h2>
+            <h2>Другие соперники</h2>
             <ul id="ai-opponents"></ul>
         </section>
     </main>
