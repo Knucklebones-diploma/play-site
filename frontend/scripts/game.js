@@ -29,31 +29,21 @@ const removeDiceRoll = (player_move) => displayDiceRoll(player_move, undefined)
 
 let playerMove = 0
 
-const requestMoveWithRetry = async (sendRequest) => {
-    const maxRetries = 5
-    const options = {
-        timeout: 1000,
-        transitional: { clarifyTimeoutError: true }
-    }
-
-    for (let retry = 0; retry <= maxRetries; retry++) {
-        try {
-            const { data } = await sendRequest(options)
-            return data
-        } catch (error) {
-            if (retry === maxRetries) {
-                document.querySelector('.header').textContent = 'Ошибка сервера, попробуйте позже'
-            }
-            if (error?.code !== 'ETIMEDOUT') break
+const requestMove = async (options) => {
+    try {
+        const { data } = await apiRequest(options)
+        return data
+    } catch (error) {
+        if (error instanceof ApiRetriesExhaustedError) {
+            document.querySelector('.header').textContent = 'Ошибка сервера, попробуйте позже'
         }
+        return null
     }
-
-    return null
 }
 
 const getAiMove = (diceRoll, field1, field2) => {
-    return requestMoveWithRetry(options => axios.get('/make_ai_move', {
-        ...options,
+    return requestMove({
+        url: '/make_ai_move',
         params: {
             ...config,
             dice: diceRoll,
@@ -61,7 +51,7 @@ const getAiMove = (diceRoll, field1, field2) => {
             field2: field2,
             model
         }
-    }))
+    })
 }
 
 const applyNewField = (player, newField) => {
@@ -84,15 +74,17 @@ const applyNewField = (player, newField) => {
 }
 
 const requestFieldMove = (diceRoll, column, field1, field2) => {
-    const move = {
-        ...config,
-        dice: diceRoll,
-        column,
-        field1,
-        field2
-    }
-
-    return requestMoveWithRetry(options => axios.post('/make_move', move, options))
+    return requestMove({
+        method: 'post',
+        url: '/make_move',
+        data: {
+            ...config,
+            dice: diceRoll,
+            column,
+            field1,
+            field2
+        }
+    })
 }
 
 const getClickedColumn = (event, myField) => {
@@ -255,7 +247,7 @@ const main = async () => {
     header.textContent = 'Загрузка игры…'
 
     try {
-        const { data: opponents } = await axios.get('/get_field_opponents', { params: config })
+        const { data: opponents } = await apiRequest({ url: '/get_field_opponents', params: config })
         const opponent = [...opponents.algorithms, ...opponents.ai].find(option => option.value === model)
         if (!opponent) {
             header.textContent = 'Этот соперник недоступен для выбранного поля.'

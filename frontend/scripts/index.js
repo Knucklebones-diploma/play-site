@@ -50,7 +50,7 @@ const loadOpponents = async () => {
     opponentStatus.textContent = 'Загрузка соперников…';
 
     try {
-        const { data: opponents } = await axios.get('/get_field_opponents', { params, signal });
+        const { data: opponents } = await apiRequest({ url: '/get_field_opponents', params, signal });
         if (signal.aborted) return;
 
         for (const [category, list] of Object.entries(opponentLists)) {
