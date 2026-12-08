@@ -28,8 +28,31 @@ const removeDiceRoll = (player_move) => displayDiceRoll(player_move, undefined)
 
 let playerMove = 0
 
-const getAiMove = async (diceRoll, field1, field2) => {
-    const request = await axios.get('/make_ai_move', {
+const requestMoveWithRetry = async (sendRequest) => {
+    const maxRetries = 3
+    const options = {
+        timeout: 10_000,
+        transitional: { clarifyTimeoutError: true }
+    }
+
+    for (let retry = 0; retry <= maxRetries; retry++) {
+        try {
+            const { data } = await sendRequest(options)
+            return data
+        } catch (error) {
+            if (retry === maxRetries) {
+                document.querySelector('.header').textContent = 'Ошибка сервера, попробуйте позже'
+            }
+            if (error?.code !== 'ETIMEDOUT') break
+        }
+    }
+
+    return null
+}
+
+const getAiMove = (diceRoll, field1, field2) => {
+    return requestMoveWithRetry(options => axios.get('/make_ai_move', {
+        ...options,
         params: {
             ...config,
             dice: diceRoll,
@@ -37,9 +60,7 @@ const getAiMove = async (diceRoll, field1, field2) => {
             field2: field2,
             model
         }
-    })
-    await new Promise(resolve => setTimeout(() => resolve(), 1000))
-    return request.data
+    }))
 }
 
 const applyNewField = (player, newField) => {
@@ -61,16 +82,16 @@ const applyNewField = (player, newField) => {
     }
 }
 
-const requestFieldMove = async (diceRoll, column, field1, field2) => {
-    const request = await axios.post('/make_move', {
+const requestFieldMove = (diceRoll, column, field1, field2) => {
+    const move = {
         ...config,
         dice: diceRoll,
         column,
         field1,
         field2
-    })
+    }
 
-    return request.data
+    return requestMoveWithRetry(options => axios.post('/make_move', move, options))
 }
 
 const getClickedColumn = (event, myField) => {
@@ -142,13 +163,19 @@ async function handleFieldClick(event) {
     const selectedColumn = getClickedColumn(event, myFieldSelector)
     if (!available_moves.includes(selectedColumn)) return
 
-    const diceRoll = playerMoveData.diceRoll
-    const field1 = playerMoveData.field1
-    const field2 = playerMoveData.field2
+    const moveData = playerMoveData
+    const { diceRoll, field1, field2 } = moveData
     playerMoveData = null
     syncPlayerColumnControls()
+    changeHeaderMoveText(playerMove)
 
     const moveResult = await requestFieldMove(diceRoll, selectedColumn, field1, field2)
+    if (moveResult === null) {
+        playerMoveData = moveData
+        syncPlayerColumnControls()
+        return
+    }
+
     updateAvailableMoves(moveResult.available_moves)
     applyMove(1, moveResult)
 
@@ -157,13 +184,16 @@ async function handleFieldClick(event) {
         return
     }
 
-    handleTwoPlayersMove(moveResult.fields[0], moveResult.fields[1])
+    await handleTwoPlayersMove(moveResult.fields[0], moveResult.fields[1])
 }
 
 const handleTwoPlayersMove = async (field1, field2) => {
     let diceRoll = roll_dice()
     displayDiceRoll(playerMove, diceRoll)
     const aiMoveResult = await getAiMove(diceRoll, field1, field2)
+    if (aiMoveResult === null) return
+
+    await new Promise(resolve => setTimeout(resolve, 1000))
     field1 = aiMoveResult.fields[0]
     field2 = aiMoveResult.fields[1]
     updateAvailableMoves(aiMoveResult.available_moves)
