@@ -13,17 +13,13 @@ from web_opponents import (
 )
 
 
-OPPONENTS_BY_CONFIG: dict[Config, list[type[WebOpponent]]] = {
-    Config(field_columns=3, field_rows=3, dice_sides=6): [LeftOpponent, RightOpponent, RandomOpponent],
-    Config(field_columns=2, field_rows=2, dice_sides=6): [LeftOpponent, RightOpponent, RandomOpponent],
-}
+ALGORITHM_OPPONENTS = (LeftOpponent, RightOpponent, RandomOpponent)
 
 
 def opponents_for_config(config: Config) -> list[type[WebOpponent]]:
-    opponents = OPPONENTS_BY_CONFIG.get(config, [])
     if config.field_columns * config.field_rows > 1 and config.dice_sides >= 2:
-        return [*opponents, ReinforceV1Opponent, ReinforceV2Opponent]
-    return opponents
+        return [*ALGORITHM_OPPONENTS, ReinforceV1Opponent, ReinforceV2Opponent]
+    return list(ALGORITHM_OPPONENTS)
 
 
 async def make_opponent_move(

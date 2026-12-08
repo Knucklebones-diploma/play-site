@@ -1,6 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 import gc
+from itertools import product
 import os
 from pathlib import Path
 import subprocess
@@ -23,6 +24,11 @@ from opponent_ids import OpponentId
 CONFIG = {"field_columns": 3, "field_rows": 3, "dice_sides": 6}
 RECTANGLE = Config(field_columns=2, field_rows=3, dice_sides=2)
 EMPTY = "***.***.***"
+WEB_CONFIGS = tuple(
+    Config(columns, rows, sides)
+    for columns, rows, sides in product(range(1, 4), range(1, 4), range(2, 7))
+    if (columns, rows) != (1, 1)
+)
 
 
 def move_params(**kwargs):
@@ -39,21 +45,58 @@ def test_npz_opponents_are_hidden_when_unconfigured_and_other_modes_work(monkeyp
     loader = Mock(side_effect=AssertionError("No archive should be read"))
     monkeypatch.setattr(NumpyV1Model, "from_npz", loader)
     monkeypatch.setattr(NumpyV2Model, "from_npz", loader)
+    field = asdict(RECTANGLE)
+    params = move_params(**field, dice=2, field1="***.***", field2="***.***")
     with TestClient(main.app) as client:
-        options = client.get("/get_field_opponents", params=CONFIG)
+        options = client.get("/get_field_opponents", params=field)
         assert options.status_code == 200
         assert options.json() == {
             "algorithms": [
                 {"interface_title": "Крайний левый столбец", "value": 1},
                 {"interface_title": "Крайний правый столбец", "value": 2},
+                {"interface_title": "Случайный ход", "value": 3},
             ],
-            "ai": [{"interface_title": "Случайный ход", "value": 3}],
+            "ai": [],
         }
-        assert client.get("/make_ai_move", params=move_params()).status_code == 400
-        assert client.get("/make_ai_move", params=move_params(model=5)).status_code == 400
+        assert client.get("/make_ai_move", params=params).status_code == 400
+        assert client.get("/make_ai_move", params={**params, "model": 5}).status_code == 400
         for opponent in (1, 2, 3):
-            assert client.get("/make_ai_move", params=move_params(model=opponent)).status_code == 200
+            assert client.get("/make_ai_move", params={**params, "model": opponent}).status_code == 200
     loader.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "config",
+    WEB_CONFIGS,
+    ids=lambda config: f"{config.field_columns}x{config.field_rows}-d{config.dice_sides}",
+)
+def test_all_opponents_are_available_on_every_web_config(config, npz_factory, v2_npz_factory, monkeypatch):
+    monkeypatch.setenv("REINFORCE_V1_MODEL_PATH", str(npz_factory(WEB_CONFIGS)))
+    monkeypatch.setenv("REINFORCE_V2_MODEL_PATH", str(v2_npz_factory(WEB_CONFIGS)))
+    field = asdict(config)
+    dice = config.dice_sides
+    empty_columns = ["*" * config.field_rows] * config.field_columns
+    empty_field = ".".join(empty_columns)
+    played_column = f"{dice}{'*' * (config.field_rows - 1)}"
+    legal_fields = [
+        ".".join(empty_columns[:column] + [played_column] + empty_columns[column + 1:])
+        for column in range(config.field_columns)
+    ]
+
+    with TestClient(main.app) as client:
+        options = client.get("/get_field_opponents", params=field)
+        assert options.status_code == 200, options.text
+        assert [option["value"] for option in options.json()["algorithms"]] == [1, 2, 3]
+        assert [option["value"] for option in options.json()["ai"]] == [4, 5]
+        for opponent in OpponentId:
+            response = client.get(
+                "/make_ai_move",
+                params=move_params(**field, dice=dice, field1=empty_field, field2=empty_field, model=opponent),
+            )
+            assert response.status_code == 200, (opponent, response.text)
+            own, other = response.json()["fields"]
+            assert own in legal_fields
+            assert other == empty_field
 
 
 def test_startup_listing_and_non_v1_moves_do_not_load_weights(npz_factory, monkeypatch):
@@ -69,7 +112,7 @@ def test_startup_listing_and_non_v1_moves_do_not_load_weights(npz_factory, monke
         metadata_reader.assert_not_called()
         for _ in range(3):
             options = client.get("/get_field_opponents", params=CONFIG).json()
-            assert [option["value"] for option in options["ai"]] == [3, 4]
+            assert [option["value"] for option in options["ai"]] == [4]
         metadata_reader.assert_called_with(path)
     loader.assert_not_called()
 
@@ -91,7 +134,7 @@ def test_square_and_rectangular_d2_moves_share_one_load_and_keep_response_contra
             }
         field = asdict(RECTANGLE)
         options = client.get("/get_field_opponents", params=field).json()
-        assert options == {"algorithms": [], "ai": [{"interface_title": "Нейросеть, версия 1", "value": 4}]}
+        assert options["ai"] == [{"interface_title": "Нейросеть, версия 1", "value": 4}]
         response = client.get("/make_ai_move", params=move_params(**field, dice=2, field1="1**.111", field2="2**.***"))
         assert response.status_code == 200, response.text
         assert response.json() == {
@@ -113,7 +156,6 @@ def test_both_model_opponents_are_listed_and_play_on_supported_fields(npz_factor
     with TestClient(main.app) as client:
         options = client.get("/get_field_opponents", params=CONFIG).json()
         assert options["ai"] == [
-            {"interface_title": "Случайный ход", "value": 3},
             {"interface_title": "Нейросеть, версия 1", "value": 4},
             {"interface_title": "Нейросеть, версия 2", "value": 5},
         ]
@@ -133,7 +175,7 @@ def test_both_model_opponents_are_listed_and_play_on_supported_fields(npz_factor
         }
         rectangle = asdict(RECTANGLE)
         options = client.get("/get_field_opponents", params=rectangle).json()
-        assert options == {"algorithms": [], "ai": [{"interface_title": "Нейросеть, версия 2", "value": 5}]}
+        assert options["ai"] == [{"interface_title": "Нейросеть, версия 2", "value": 5}]
         params = move_params(**rectangle, dice=2, field1="1**.111", field2="2**.***")
         assert client.get("/make_ai_move", params=params).status_code == 400
         v2_move = client.get("/make_ai_move", params={**params, "model": 5})
@@ -166,7 +208,7 @@ def test_only_moves_using_each_model_refresh_its_idle_ttl(npz_factory, v2_npz_fa
         assert writes == [v1, v2, v1]
 
 
-def test_unregistered_field_and_invalid_requests_do_not_load_model(npz_factory, monkeypatch):
+def test_unsupported_model_config_and_invalid_requests_do_not_load_model(npz_factory, monkeypatch):
     monkeypatch.setenv("REINFORCE_V1_MODEL_PATH", str(npz_factory()))
     loader = Mock(side_effect=AssertionError("Request must fail before loading"))
     monkeypatch.setattr(NumpyV1Model, "from_npz", loader)
@@ -200,10 +242,10 @@ def test_unavailable_archives_return_503_without_breaking_other_opponents(tmp_pa
         path.write_bytes(b"broken archive")
     monkeypatch.setenv("REINFORCE_V1_MODEL_PATH", str(path))
     with TestClient(main.app) as client:
-        assert [item["value"] for item in client.get("/get_field_opponents", params=CONFIG).json()["ai"]] == [3]
+        assert client.get("/get_field_opponents", params=CONFIG).json()["ai"] == []
         assert client.get("/make_ai_move", params=move_params()).status_code == 503
         path.write_bytes(npz_factory().read_bytes())
-        assert [item["value"] for item in client.get("/get_field_opponents", params=CONFIG).json()["ai"]] == [3, 4]
+        assert [item["value"] for item in client.get("/get_field_opponents", params=CONFIG).json()["ai"]] == [4]
         assert client.get("/make_ai_move", params=move_params()).status_code == 200
         assert client.get("/make_ai_move", params=move_params(model=1)).status_code == 200
 
@@ -213,12 +255,12 @@ def test_v2_model_path_can_be_fixed_after_wrong_archive(tmp_path, npz_factory, v
     path.write_bytes(npz_factory().read_bytes())
     monkeypatch.setenv("REINFORCE_V2_MODEL_PATH", str(path))
     with TestClient(main.app) as client:
-        assert [item["value"] for item in client.get("/get_field_opponents", params=CONFIG).json()["ai"]] == [3]
+        assert client.get("/get_field_opponents", params=CONFIG).json()["ai"] == []
         wrong_archive = client.get("/make_ai_move", params=move_params(model=5))
         assert wrong_archive.status_code == 503
         assert wrong_archive.json()["detail"] == "REINFORCE V2 model could not be loaded"
         path.write_bytes(v2_npz_factory().read_bytes())
-        assert [item["value"] for item in client.get("/get_field_opponents", params=CONFIG).json()["ai"]] == [3, 5]
+        assert [item["value"] for item in client.get("/get_field_opponents", params=CONFIG).json()["ai"]] == [5]
         assert client.get("/make_ai_move", params=move_params(model=5)).status_code == 200
         params = move_params(**asdict(RECTANGLE), dice=2, field1="***.***", field2="***.***", model=5)
         assert client.get("/make_ai_move", params=params).status_code == 400
@@ -237,7 +279,7 @@ def test_valid_metadata_still_lists_model_when_weights_fail_to_load(opponent, fa
     monkeypatch.setenv(f"{opponent.name}_MODEL_PATH", str(path))
     with TestClient(main.app) as client:
         options = client.get("/get_field_opponents", params=CONFIG).json()
-        assert [option["value"] for option in options["ai"]] == [3, opponent]
+        assert [option["value"] for option in options["ai"]] == [opponent]
         assert client.get("/make_ai_move", params=move_params(model=int(opponent))).status_code == 503
 
 

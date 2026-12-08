@@ -63,7 +63,7 @@ class RandomOpponent(RandomPlayer, WebOpponent):
         return OpponentMetadata(
             interface_title='Случайный ход',
             value=OpponentId.RANDOM_MOVER,
-            category=OpponentCategory.AI,
+            category=OpponentCategory.ALGORITHMS,
         )
 
 
