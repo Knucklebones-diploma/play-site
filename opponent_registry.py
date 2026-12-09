@@ -1,4 +1,4 @@
-from knuclebones_ai_play import MoveInfo
+from knucklebones_play import MoveInfo
 from knuclebones_core import Config, Game
 from starlette.concurrency import run_in_threadpool
 

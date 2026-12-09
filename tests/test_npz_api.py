@@ -12,7 +12,7 @@ import weakref
 
 from aiocache import SimpleMemoryCache
 from fastapi.testclient import TestClient
-from knuclebones_ai_play import NumpyV1Model, NumpyV2Model
+from knucklebones_play import NumpyV1Model, NumpyV2Model
 from knuclebones_core import Config
 import numpy as np
 import pytest

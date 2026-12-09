@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from knuclebones_ai_play import (
+from knucklebones_play import (
     BasePlayer,
     GreedyPlayer,
     LeftPlayer,

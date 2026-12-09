@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from knuclebones_ai_play import UnreachablePositionError
+from knucklebones_play import UnreachablePositionError
 from knuclebones_core import Config, Game
 from knuclebones_utils import InvalidPositionValuesError
 from pydantic import BaseModel, Field

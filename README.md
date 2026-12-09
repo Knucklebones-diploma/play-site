@@ -2,13 +2,14 @@
 
 Веб-игра с выбором соперника по `OpponentId` и конфигурации поля.
 Правила предоставляет `knuclebones-core`, стратегии и NumPy-инференс REINFORCE V1
-и V2 - `knuclebones-ai-play`. PyTorch, TensorFlow и репозиторий обучения серверу не нужны.
+и V2 - `knucklebones_play`. PyTorch, TensorFlow и репозиторий обучения серверу не нужны.
 
 ## Установка и запуск
 
-Нужен Python 3.11+. Команды выполняются из корня этого репозитория.
-`requirements.txt` подключает соседние `../knuclebones_core`, `../knuclebones_utils`
-и `../knuclebones_ai_play` в editable-режиме.
+Нужны Python 3.11+ и Git. Команды выполняются из корня этого репозитория.
+`requirements.txt` подключает библиотеку `knucklebones_play` из соседнего каталога
+`../knuclebones_ai_play` в editable-режиме. `knuclebones-core`, `knuclebones-utils`
+и `knucklebones-hash-utils` устанавливаются из [GitHub](https://github.com/Knucklebones-diploma).
 
 ```bash
 python3 -m venv .venv
@@ -117,7 +118,7 @@ python -m uvicorn main:app
 ## Самостоятельный NumPy-runtime
 
 `NumpyV1Model`, `NumpyV2Model`, `ReinforceV1Player` и `ReinforceV2Player` доступны
-через `knuclebones_ai_play`. Примеры работы вне веб-сервера - в
+через `knucklebones_play`. Примеры работы вне веб-сервера - в
 [документации библиотеки](../knuclebones_ai_play/README.md).
 
 ## Тесты
@@ -131,4 +132,4 @@ python -m pytest -q
 Тесты создают временные архивы V1 и V2 и проверяют список соперников, HTTP-ходы,
 ответы `400` и `503`, кеширование по ID, обновление TTL, параллельную загрузку
 и освобождение кеша без новых запросов. Тесты загрузчиков, масок и игровых
-стратегий находятся в `knuclebones_ai_play`.
+стратегий находятся в библиотеке `knucklebones_play`.

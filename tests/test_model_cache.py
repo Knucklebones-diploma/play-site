@@ -4,7 +4,7 @@ from threading import Event
 from unittest.mock import Mock
 import weakref
 
-from knuclebones_ai_play import NumpyV1Model, NumpyV2Model
+from knucklebones_play import NumpyV1Model, NumpyV2Model
 from knuclebones_core import Config
 import pytest
 

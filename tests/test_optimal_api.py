@@ -8,8 +8,9 @@ from unittest.mock import Mock
 
 from fastapi.testclient import TestClient
 from knuclebones_core import Config, PlayerField
-from knuclebones_utils import PositionIndex, open_values
+from knuclebones_utils import open_values
 from knuclebones_utils.position_values import pack_values_header
+from knucklebones_hash_utils import PositionIndex
 import pytest
 
 import main

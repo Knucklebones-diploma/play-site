@@ -1,7 +1,7 @@
 from dataclasses import asdict
 import json
 
-from knuclebones_ai_play import NumpyV1Model
+from knucklebones_play import NumpyV1Model
 from knuclebones_core import Config
 import numpy as np
 import pytest

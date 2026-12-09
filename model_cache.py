@@ -9,7 +9,7 @@ from zipfile import BadZipFile
 from zlib import error as ZlibError
 
 from aiocache import SimpleMemoryCache
-from knuclebones_ai_play import NumpyV1Model, NumpyV2Model
+from knucklebones_play import NumpyV1Model, NumpyV2Model
 from knuclebones_core import Config
 from starlette.concurrency import run_in_threadpool
 
